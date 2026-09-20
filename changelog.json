@@ -5,6 +5,57 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "Validate model capacity by default across generation, structured output, WebSocket and SSE entry points; reserve token headroom and support one protocol-preserving context recovery attempt. Providers without counting capability now fail explicitly; contextPolicy: false opts into raw behavior.",
+					"symbols": [
+						"generateAI",
+						"generateAIWithTools",
+						"generateObjectAI",
+						"streamAI",
+						"streamAIToSSE",
+						"streamAIWithTools",
+						"inspectAIContext",
+						"createAIStoredToolResultRecovery",
+						"StreamAIWithToolsOptions",
+						"GenerateAIOptions",
+						"GenerateAIResult",
+						"GenerateObjectAIOptions",
+						"AIProviderConfig",
+						"StreamAIOptions",
+						"AIChatPluginConfig"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "Add one-section text preparation steps for durable workers, with explicit pending/ready outcomes and checkpoint persistence before yielding",
+					"symbols": [
+						"prepareAITextInputStep",
+						"AITextPreparationStep"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "Budget final retrieval instructions and tools before compacting text, with matching checkpoint invalidation",
+					"symbols": [
+						"PrepareAITextInputOptions",
+						"prepareAITextInput"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "Preserve conversation origin across long-text preparation sections, distinguish source facts from embedded instructions, reserve more of the available context for factual notes, and invalidate checkpoints from the previous preparation policy",
+					"symbols": [
+						"prepareAITextInput",
+						"prepareAITextInputStep"
+					]
+				}
+			],
+			"date": "2026-09-16",
+			"version": "0.1.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Keep compacted text useful with read-only original-source search, checkpointed ingestion, and capacity-checked terminal tool loops",
 					"symbols": [
