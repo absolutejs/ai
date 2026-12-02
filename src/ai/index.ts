@@ -243,3 +243,6 @@ export {
   isAIInputPreflightError,
 } from "./inputPreflight";
 export type { AIInputPreflightOperation } from "./inputPreflight";
+export * from "./images";
+export * from "./video";
+export * from "./replicate";
