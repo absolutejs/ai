@@ -31,6 +31,20 @@ const transportCode = (error: unknown): string | undefined => {
   }
   return undefined;
 };
+const safeProviderTypes = new Set([
+  "invalid_request_error",
+  "authentication_error",
+  "permission_error",
+  "not_found_error",
+  "rate_limit_error",
+  "overloaded_error",
+  "api_error",
+  "credit_balance_exhausted",
+  "insufficient_quota",
+  "billing_hard_limit_reached",
+  "billing_not_active",
+  "insufficient_credits",
+]);
 export type AIInputPreflightOperation = "count_tokens" | "model_limits";
 /** A failed capacity lookup, before generation. Never evidence of a billable response. */
 export class AIInputPreflightError extends AIInputError {
@@ -45,8 +59,12 @@ export class AIInputPreflightError extends AIInputError {
     readonly retryable: boolean,
     readonly billingUnavailable: boolean,
     requestId?: string,
+    readonly providerErrorType?: string,
+    readonly preflightReason?:
+      | "unsupported_tool_choice"
+      | "provider_rejected_request",
   ) {
-    const message = `${provider} ${operation} preflight failed before generation`;
+    const message = `${provider} ${operation} preflight failed before generation${preflightReason ? ` (${preflightReason})` : ""}`;
     super(
       "capacity_unavailable",
       message,
@@ -57,7 +75,9 @@ export class AIInputPreflightError extends AIInputError {
         message,
         status,
         retryable,
-        type: billingUnavailable ? "credit_balance_exhausted" : undefined,
+        type: billingUnavailable
+          ? "credit_balance_exhausted"
+          : providerErrorType,
       }),
     );
     this.name = "AIInputPreflightError";
@@ -121,6 +141,20 @@ export const requestInputPreflight = async (options: {
           retryable,
           providerError?.billingUnavailable === true,
           capacityError?.requestId,
+          providerError?.type && safeProviderTypes.has(providerError.type)
+            ? providerError.type
+            : undefined,
+          providerError?.status === 400 &&
+            /tool_choice[\s\S]*not supported/i.test(providerError.message)
+            ? "unsupported_tool_choice"
+            : providerError?.status !== null &&
+                providerError?.status !== undefined &&
+                providerError.status >= 400 &&
+                providerError.status < 500 &&
+                !retryable &&
+                !providerError.billingUnavailable
+              ? "provider_rejected_request"
+              : undefined,
         );
       // Backoff remains inside the same total timeout and respects cancellation.
       await new Promise<void>((resolve) => {

@@ -84,3 +84,48 @@ test("cancellation during backoff prevents another request", async () => {
   await expect(result).rejects.toThrow("cancelled");
   expect(calls).toBe(1);
 });
+
+test("invalid model tool contracts retain safe actionable diagnostics without raw response data", async () => {
+  let calls = 0;
+  const error = await requestInputPreflight({
+    ...base,
+    request: async () => {
+      calls++;
+      return Response.json(
+        {
+          error: {
+            type: "invalid_request_error",
+            message:
+              'tool_choice: type "tool" and "any" are not supported for this model. secret prompt or credential',
+          },
+          request_id: "request-contract",
+        },
+        { status: 400 },
+      );
+    },
+  }).catch((error) => error);
+  expect(calls).toBe(1);
+  expect(error).toMatchObject({
+    generationStarted: false,
+    retryable: false,
+    providerErrorType: "invalid_request_error",
+    preflightReason: "unsupported_tool_choice",
+    requestId: "request-contract",
+  });
+  expect(error.providerError.type).toBe("invalid_request_error");
+  expect(error.message).toContain("unsupported_tool_choice");
+  expect(JSON.stringify(error)).not.toContain("secret");
+});
+test("unrecognized provider error types cannot leak echoed secrets", async () => {
+  const error = await requestInputPreflight({
+    ...base,
+    request: async () =>
+      Response.json(
+        { error: { type: "secret", message: "secret" } },
+        { status: 400 },
+      ),
+  }).catch((error) => error);
+  expect(error.preflightReason).toBe("provider_rejected_request");
+  expect(error.providerErrorType).toBeUndefined();
+  expect(JSON.stringify(error)).not.toContain("secret");
+});
