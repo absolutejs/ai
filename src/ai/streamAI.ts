@@ -14,6 +14,7 @@ import type {
   StreamAIOptions,
   StreamAICompleteMetadata,
 } from "../../types/ai";
+import { addUsage, emptyUsage } from "./usageTotals";
 import { serializeAIMessage } from "./protocol";
 
 const WS_OPEN = 1;
@@ -190,7 +191,8 @@ type ToolLoopState = {
   currentThinking: ThinkingAccumulator | null;
   currentMessages: AIProviderMessage[];
   currentTurn: number;
-  currentUsage: AIUsage | undefined;
+  /** The run so far: the first turn plus every tool turn. */
+  currentUsage: AIUsage;
   executedToolKeys: Set<string>;
   pendingToolCalls: PendingToolCall[];
 };
@@ -328,7 +330,7 @@ const processToolChunk = (
 
     case "done":
       flushThinking(state);
-      state.currentUsage = chunk.usage;
+      addUsage(state.currentUsage, chunk.usage);
       break;
   }
 
@@ -494,6 +496,7 @@ const executeToolLoop = async (
   signal: AbortSignal,
   fullResponse: string,
   turn: number,
+  firstTurnUsage: AIUsage | undefined,
 ) => {
   const maxTurns = options.maxTurns ?? DEFAULT_MAX_TURNS;
 
@@ -503,7 +506,7 @@ const executeToolLoop = async (
     currentMessages: [...messages],
     currentThinking: null,
     currentTurn: turn,
-    currentUsage: undefined,
+    currentUsage: addUsage(emptyUsage(), firstTurnUsage),
     executedToolKeys: new Set<string>(),
     pendingToolCalls: initialToolCalls,
   };
@@ -589,6 +592,7 @@ const handleToolCalls = async (
   signal: AbortSignal,
   fullResponse: string,
   startTime: number,
+  firstTurnUsage: AIUsage | undefined,
 ) => {
   const toolResult = await executeToolLoop(
     socket,
@@ -601,6 +605,7 @@ const handleToolCalls = async (
     signal,
     fullResponse,
     INITIAL_TURN,
+    firstTurnUsage,
   );
 
   await sendComplete(
@@ -695,6 +700,7 @@ const processStream = async (
       signal,
       result.fullResponse,
       startTime,
+      result.usage,
     );
   } else {
     await sendComplete(

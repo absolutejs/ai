@@ -15,6 +15,7 @@ import type {
   AIUsage,
   StreamAIOptions,
 } from "../../types/ai";
+import { addUsage, emptyUsage } from "./usageTotals";
 import type { ResolvedRenderers } from "./htmxRenderers";
 
 const DEFAULT_MAX_TURNS = 10;
@@ -606,7 +607,7 @@ const streamTurns = async function* (
     ? buildToolDefinitions(options.tools)
     : undefined;
 
-  const aggregateUsage: AIUsage = { inputTokens: 0, outputTokens: 0 };
+  const aggregateUsage = emptyUsage();
   let finishReason: AIStreamFinishReason = "max_turns";
   let completedTurns = 0;
 
@@ -662,30 +663,7 @@ const streamTurns = async function* (
         turnState.fullResponse.slice(responseBeforeTurn.length),
       );
       completedTurns += 1;
-      aggregateUsage.inputTokens += chunkState.usage?.inputTokens ?? 0;
-      aggregateUsage.outputTokens += chunkState.usage?.outputTokens ?? 0;
-      aggregateUsage.cacheReadInputTokens =
-        (aggregateUsage.cacheReadInputTokens ?? 0) +
-        (chunkState.usage?.cacheReadInputTokens ?? 0);
-      aggregateUsage.cacheWriteInputTokens =
-        (aggregateUsage.cacheWriteInputTokens ?? 0) +
-        (chunkState.usage?.cacheWriteInputTokens ?? 0);
-      aggregateUsage.costCredits =
-        (aggregateUsage.costCredits ?? 0) +
-        (chunkState.usage?.costCredits ?? 0);
-      aggregateUsage.reasoningTokens =
-        (aggregateUsage.reasoningTokens ?? 0) +
-        (chunkState.usage?.reasoningTokens ?? 0);
-      for (const [key, value] of Object.entries(
-        chunkState.usage?.serverToolUse ?? {},
-      )) {
-        aggregateUsage.serverToolUse ??= {};
-        aggregateUsage.serverToolUse[key] =
-          (aggregateUsage.serverToolUse[key] ?? 0) + value;
-      }
-      aggregateUsage.upstreamInferenceCostCredits =
-        (aggregateUsage.upstreamInferenceCostCredits ?? 0) +
-        (chunkState.usage?.upstreamInferenceCostCredits ?? 0);
+      addUsage(aggregateUsage, chunkState.usage);
       const runningTotalTokens =
         aggregateUsage.inputTokens + aggregateUsage.outputTokens;
 
@@ -764,7 +742,7 @@ const streamTurns = async function* (
             options,
             renderers,
             turnState.fullResponse,
-            chunkState.usage,
+            aggregateUsage,
             Date.now() - startTime,
           );
         }

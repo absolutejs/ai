@@ -5,6 +5,21 @@
 		{
 			"changes": [
 				{
+					"detail": "The `complete` event (SSE and websocket) and `onComplete` carried the usage of the last turn alone, so a run that read thousands of cached tokens over many turns showed \"2 in\". They now carry the run's total, as `onFinish` already did: every turn's input, output, cache reads and writes, reasoning tokens, credits and server tool use. A count no turn reported stays absent instead of becoming 0, so a single turn reports exactly what the provider sent, and `onFinish` totals no longer carry zero cache or credit fields the provider never returned.",
+					"kind": "fixed",
+					"summary": "A tool-loop run's completion reports the whole run's usage, not only its last turn",
+					"symbols": [
+						"streamAI",
+						"streamAIToSSE"
+					]
+				}
+			],
+			"date": "2026-12-09",
+			"version": "0.9.3"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "License: production use depends on good standing under any commercial agreement with the Licensor, and the license gains a termination clause with a 30-day cure period"
 				}
