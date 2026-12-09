@@ -3,6 +3,39 @@ import type { ModelMetadata } from "./index";
 /** Reviewed provider support, independent of application feature availability.
  * Anthropic entries come from the Models API (`max_input_tokens`, `capabilities`). */
 export const MODEL_METADATA: Readonly<Record<string, ModelMetadata>> = {
+  "anthropic:claude-fable-5-2": {
+    input: ["text", "image", "pdf"],
+    output: ["text"],
+    features: ["reasoning", "tools", "structured-output", "prompt-cache"],
+    contextWindow: 1000000,
+    sources: [
+      "https://platform.claude.com/docs/en/about-claude/models/overview",
+      "https://platform.claude.com/docs/en/about-claude/pricing",
+    ],
+    reviewedAt: "2026-12-09",
+  },
+  "anthropic:claude-sonnet-5-5": {
+    input: ["text", "image", "pdf"],
+    output: ["text"],
+    features: ["reasoning", "tools", "structured-output", "prompt-cache"],
+    contextWindow: 1000000,
+    sources: [
+      "https://platform.claude.com/docs/en/about-claude/models/overview",
+      "https://platform.claude.com/docs/en/about-claude/pricing",
+    ],
+    reviewedAt: "2026-12-09",
+  },
+  "anthropic:claude-haiku-5-5": {
+    input: ["text", "image", "pdf"],
+    output: ["text"],
+    features: ["reasoning", "tools", "structured-output", "prompt-cache"],
+    contextWindow: 1000000,
+    sources: [
+      "https://platform.claude.com/docs/en/about-claude/models/overview",
+      "https://platform.claude.com/docs/en/about-claude/pricing",
+    ],
+    reviewedAt: "2026-12-09",
+  },
   "anthropic:claude-opus-5-5": {
     input: ["text", "image", "pdf"],
     output: ["text"],
@@ -134,6 +167,62 @@ export const MODEL_METADATA: Readonly<Record<string, ModelMetadata>> = {
       "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
     ],
     reviewedAt: "2026-09-25",
+  },
+  "openai:gpt-6.2-astra": {
+    input: ["text", "image"],
+    output: ["text"],
+    features: [
+      "reasoning",
+      "tools",
+      "structured-output",
+      "prompt-cache",
+      "web-search",
+    ],
+    contextWindow: 1050000,
+    sources: ["https://developers.openai.com/api/docs/models/gpt-6.2-astra"],
+    reviewedAt: "2026-12-09",
+  },
+  "openai:gpt-6.2-sol": {
+    input: ["text", "image"],
+    output: ["text"],
+    features: [
+      "reasoning",
+      "tools",
+      "structured-output",
+      "prompt-cache",
+      "web-search",
+    ],
+    contextWindow: 1050000,
+    sources: ["https://developers.openai.com/api/docs/models/gpt-6.2-sol"],
+    reviewedAt: "2026-12-09",
+  },
+  "openai:gpt-6.1-terra": {
+    input: ["text", "image"],
+    output: ["text"],
+    features: [
+      "reasoning",
+      "tools",
+      "structured-output",
+      "prompt-cache",
+      "web-search",
+    ],
+    contextWindow: 1050000,
+    sources: ["https://developers.openai.com/api/docs/models/gpt-6.1-terra"],
+    reviewedAt: "2026-12-09",
+  },
+  "openai:gpt-6-luna": {
+    input: ["text", "image"],
+    output: ["text"],
+    features: [
+      "reasoning",
+      "tools",
+      "structured-output",
+      "prompt-cache",
+      "web-search",
+    ],
+    contextWindow: 1050000,
+    sources: ["https://developers.openai.com/api/docs/models/gpt-6-luna"],
+    reviewedAt: "2026-12-09",
   },
   "openai:gpt-6-astra": {
     input: ["text", "image", "pdf"],
