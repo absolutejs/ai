@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/ai",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "homepage": "https://github.com/absolutejs/ai",
   "bugs": {
     "url": "https://github.com/absolutejs/ai/issues"
@@ -103,9 +103,9 @@
     }
   },
   "dependencies": {
-    "@absolutejs/linked-providers": "0.0.2",
+    "@absolutejs/linked-providers": "^0.0.9",
     "@openrouter/sdk": "^1.2.47",
-    "@absolutejs/search": "^0.1.0"
+    "@absolutejs/search": "^0.5.1"
   },
   "peerDependencies": {
     "@absolutejs/isolated-jsc": ">=0.13.0",
