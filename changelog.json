@@ -7,7 +7,13 @@
 				{
 					"detail": "These models answer a forced `tool_choice` (`required` or a named tool) with a 400, which broke `generateObjectAI` on them. The request now sends `auto` with the same tools, and `generateObjectAI` asks again if the call is missing. A Claude refusal ends the stream as `stopped` with reason `refusal` and the explanation from `stop_details` (the done chunk carries `stopDetails`); an OpenAI refusal streams its text as the reply instead of coming back empty.",
 					"kind": "fixed",
-					"summary": "Claude Fable 5.1+, Opus 5.5 and Sonnet 5.5 requests no longer fail on a forced tool, and refusals from Claude and OpenAI reach the caller"
+					"summary": "Claude Fable 5.1+, Opus 5.5 and Sonnet 5.5 requests no longer fail on a forced tool, and refusals from Claude and OpenAI reach the caller",
+					"symbols": [
+						"AIDoneChunk",
+						"AIStopDetails",
+						"AIStreamFinishReason",
+						"AIStreamStopReason"
+					]
 				}
 			],
 			"date": "2026-12-09",
