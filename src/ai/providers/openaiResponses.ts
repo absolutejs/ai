@@ -666,6 +666,12 @@ const processSSEEvent = function* (
       yield* processTextDelta(parsed);
       break;
 
+    // A declined request streams the model's own explanation as a refusal
+    // part instead of output text; without this the reply came back empty.
+    case "response.refusal.delta":
+      yield* processTextDelta(parsed);
+      break;
+
     case "response.image_generation_call.partial_image":
       yield* processPartialImage(parsed);
       break;

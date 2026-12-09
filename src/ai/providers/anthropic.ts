@@ -32,6 +32,7 @@ import {
 import { instrumentAIProvider } from "./instrumentation";
 import { ProviderError } from "../errors/providerError";
 import {
+  anthropicAcceptsForcedTool,
   anthropicEffortValue,
   anthropicReasoningMode,
   anthropicSupportsSampling,
@@ -362,6 +363,14 @@ const buildRequestBody = (
     body.tools = tools;
     if (params.toolChoice === "auto" || params.toolChoice === "none") {
       body.tool_choice = { type: params.toolChoice };
+    } else if (
+      params.toolChoice &&
+      !anthropicAcceptsForcedTool(params.model)
+    ) {
+      // These models refuse a forced tool with a 400; `auto` with the
+      // caller's tools is the documented substitute, and callers that
+      // need the call (generateObjectAI) already ask again without one.
+      body.tool_choice = { type: "auto" };
     } else if (params.toolChoice === "required") {
       body.tool_choice = { type: "any" };
     } else if (params.toolChoice && typeof params.toolChoice === "object") {
@@ -793,6 +802,12 @@ const handleMessageDelta = (
   const delta = getRecord(parsed, "delta");
   const stopReason = delta ? getString(delta, "stop_reason") : "";
   if (stopReason) state.stopReason = stopReason;
+  const details = delta ? getRecord(delta, "stop_details") : undefined;
+  if (details)
+    state.stopDetails = {
+      category: getString(details, "category") || undefined,
+      explanation: getString(details, "explanation") || undefined,
+    };
 };
 
 const handleMessageStart = (
@@ -890,6 +905,7 @@ const processEvent = (
       mergeMetadata(parsed, state);
       return {
         stopReason: state.stopReason,
+        ...(state.stopDetails ? { stopDetails: state.stopDetails } : {}),
         metadata: state.metadata,
         type: "done" as const,
         usage: state.usage,

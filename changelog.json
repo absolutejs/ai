@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "These models answer a forced `tool_choice` (`required` or a named tool) with a 400, which broke `generateObjectAI` on them. The request now sends `auto` with the same tools, and `generateObjectAI` asks again if the call is missing. A Claude refusal ends the stream as `stopped` with reason `refusal` and the explanation from `stop_details` (the done chunk carries `stopDetails`); an OpenAI refusal streams its text as the reply instead of coming back empty.",
+					"kind": "fixed",
+					"summary": "Claude Fable 5.1+, Opus 5.5 and Sonnet 5.5 requests no longer fail on a forced tool, and refusals from Claude and OpenAI reach the caller"
+				}
+			],
+			"date": "2026-12-09",
+			"version": "0.9.1"
+		},
+		{
+			"changes": [
+				{
 					"detail": "Each provider's tiers move to its newest models: Claude Sonnet 5.5 (balanced) and Haiku 5.5 (fast) under Opus 5.5, and GPT-6.2 Astra (frontier), GPT-6.1 Terra (balanced) and GPT-6 Luna (fast), so `recommendModel` picks them. Fable 5.1, Sonnet 5, Haiku 4.5, GPT-6 Astra and the GPT-5.6 line are marked legacy. GPT-6.2 Astra and Sol take effort low to max (the API refuses `none`); GPT-6.1 Terra takes none to max. Checked against the providers' model and pricing pages on 2026-12-09.",
 					"kind": "added",
 					"summary": "The newest models in the directory and their limits: Claude Fable 5.2, Sonnet 5.5 and Haiku 5.5, GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.1 Terra and GPT-6 Luna",

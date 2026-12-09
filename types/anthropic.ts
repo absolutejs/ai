@@ -68,6 +68,7 @@ export type AnthropicMessage = {
 };
 
 export type AnthropicSSEState = {
+  stopDetails?: { category?: string; explanation?: string };
   buffer: string;
   currentProviderBlock?: Record<string, unknown>;
   currentToolId: string;

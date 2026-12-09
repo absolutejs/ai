@@ -179,6 +179,13 @@ export type AIDoneChunk = {
   type: "done";
   usage?: AIUsage;
   stopReason?: string;
+  /** Why the model declined, when `stopReason` is "refusal". */
+  stopDetails?: AIStopDetails;
+};
+
+export type AIStopDetails = {
+  category?: string;
+  explanation?: string;
 };
 
 export type AIResponseMetadata = {
@@ -588,6 +595,7 @@ export type AIStreamFinishReason =
   | "max_duration"
   | "max_turns"
   | "aborted"
+  | "refusal"
   | "error";
 
 export type AIStreamFinish = {
@@ -615,7 +623,9 @@ export type AIStreamStopReason =
   | "max_duration_ms"
   | "max_tokens"
   | "max_turns"
-  | "aborted";
+  | "aborted"
+  /** The model declined the request (Anthropic's `refusal` stop reason). */
+  | "refusal";
 
 /** `event: "content"` — an assistant text delta. */
 export type AISSEContentPayload = {
