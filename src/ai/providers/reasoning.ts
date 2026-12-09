@@ -76,6 +76,17 @@ export const anthropicReasoningMode = (
 };
 
 /** Modern Anthropic + Fable/Mythos reject temperature/top_p/top_k entirely. */
+/** Models that answer a forced `tool_choice` (`any` or a named tool) with a
+ * 400: Claude Fable 5.1 and later, Mythos 5.1 and later, Opus 5.5 and later
+ * and Sonnet 5.5 and later. */
+const ANTHROPIC_NO_FORCED_TOOL = [
+  /fable-5-[1-9]/,
+  /mythos-5-[1-9]/,
+  /opus-5-[5-9]/,
+  /sonnet-5-[5-9]/,
+];
+export const anthropicAcceptsForcedTool = (model: string) =>
+  !matches(model, ANTHROPIC_NO_FORCED_TOOL);
 export const anthropicSupportsSampling = (model: string) =>
   !matches(model, ANTHROPIC_NO_SAMPLING);
 

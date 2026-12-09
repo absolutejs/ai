@@ -11,6 +11,7 @@ import type {
   AIStreamFinishReason,
   AIStreamStopReason,
   AIToolMap,
+  AIStopDetails,
   AIUsage,
   StreamAIOptions,
 } from "../../types/ai";
@@ -263,6 +264,7 @@ type ChunkState = {
   currentThinking: ThinkingAccumulator | null;
   pendingToolCalls: PendingToolCall[];
   stopReason: string | undefined;
+  stopDetails?: AIStopDetails;
   usage: AIUsage | undefined;
 };
 
@@ -441,6 +443,7 @@ const processChunk = function* (
       maybeFlushThinking(chunkState);
       chunkState.usage = chunk.usage;
       chunkState.stopReason = chunk.stopReason;
+      chunkState.stopDetails = chunk.stopDetails;
       break;
   }
 };
@@ -685,6 +688,21 @@ const streamTurns = async function* (
         (chunkState.usage?.upstreamInferenceCostCredits ?? 0);
       const runningTotalTokens =
         aggregateUsage.inputTokens + aggregateUsage.outputTokens;
+
+      if (chunkState.stopReason === "refusal") {
+        finishReason = "refusal";
+        const why = chunkState.stopDetails?.explanation;
+        yield stoppedEvent(
+          options,
+          renderers,
+          "refusal",
+          why
+            ? `The model declined this request: ${why}`
+            : "The model declined this request.",
+        );
+
+        return;
+      }
 
       if (chunkState.stopReason === "max_tokens") {
         finishReason = "max_tokens";
