@@ -76,9 +76,24 @@ const qwen = profile(
 /** Exact reviewed IDs; unknown models expose only the provider default. Reviewed 2026-09-20;
  * Anthropic effort levels re-checked against the Models API 2026-09-25. */
 export const MODEL_REASONING: Readonly<Record<string, ModelReasoning>> = {
+  "anthropic:claude-fable-5-2": claude,
   "anthropic:claude-opus-5-5": claude,
   "anthropic:claude-sonnet-5-5": claude,
   "anthropic:claude-haiku-5-5": claude,
+  "openai:gpt-6.2-astra": {
+    ...gpt,
+    efforts: ["low", "medium", "high", "xhigh", "max"],
+    source: "https://developers.openai.com/api/docs/models/gpt-6.2-astra",
+  },
+  "openai:gpt-6.2-sol": {
+    ...gpt,
+    efforts: ["low", "medium", "high", "xhigh", "max"],
+    source: "https://developers.openai.com/api/docs/models/gpt-6.2-sol",
+  },
+  "openai:gpt-6.1-terra": {
+    ...gpt,
+    source: "https://developers.openai.com/api/docs/models/gpt-6.1-terra",
+  },
   "openai:gpt-6.1-sol": {
     ...gpt,
     efforts: ["low", "medium", "high", "xhigh", "max"],

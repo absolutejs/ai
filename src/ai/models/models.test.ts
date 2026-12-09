@@ -79,7 +79,7 @@ test("each provider features at most one frontier model", async () => {
     featured
       .filter((m) => ["anthropic", "openai"].includes(m.provider))
       .map((m) => m.id),
-  ).toEqual(["claude-opus-5-5", "gpt-6-astra"]);
+  ).toEqual(["claude-opus-5-5", "gpt-6.2-astra"]);
 });
 test("recommendModel picks a tier from the request and respects provider order", async () => {
   const { recommendModel } = await import("./index");
@@ -88,13 +88,13 @@ test("recommendModel picks a tier from the request and respects provider order",
       message: "What is due this week?",
       providers: ["anthropic"],
     })?.id,
-  ).toBe("claude-haiku-4-5");
+  ).toBe("claude-haiku-5-5");
   expect(
     recommendModel({
       message: "Draft a plan for the launch checklist with owners",
       providers: ["anthropic"],
     })?.id,
-  ).toBe("claude-sonnet-5");
+  ).toBe("claude-sonnet-5-5");
   expect(
     recommendModel({
       message: "Investigate the root cause of the failed renewals",
@@ -103,13 +103,13 @@ test("recommendModel picks a tier from the request and respects provider order",
   ).toBe("claude-opus-5-5");
   expect(
     recommendModel({ message: "hi", providers: ["openai"], depth: "deep" })?.id,
-  ).toBe("gpt-6-astra");
+  ).toBe("gpt-6.2-astra");
   expect(
     recommendModel({
       message: "List my tasks",
       providers: ["openai", "anthropic"],
     })?.id,
-  ).toBe("gpt-5.6-luna");
+  ).toBe("gpt-6-luna");
   expect(
     recommendModel({ message: "hi", providers: ["unknown"] }),
   ).toBeUndefined();

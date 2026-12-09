@@ -35,7 +35,9 @@ export type ModelDirectoryEntry = {
 /**
  * Human-facing model directory for pickers, newest first within each provider.
  * Capabilities and context windows come from MODEL_METADATA, not from here.
- * Anthropic entries were checked against the Models API on 2026-09-25.
+ * Anthropic entries were checked against the Models API on 2026-09-25; the
+ * Claude 5.5 line, Fable 5.2 and OpenAI's GPT-6.x line against the provider
+ * model and pricing pages on 2026-12-09.
  */
 export const MODEL_DIRECTORY: readonly ModelDirectoryEntry[] = [
   {
@@ -48,9 +50,30 @@ export const MODEL_DIRECTORY: readonly ModelDirectoryEntry[] = [
   },
   {
     provider: "anthropic",
+    id: "claude-fable-5-2",
+    name: "Claude Fable 5.2",
+    description: "Deep reasoning and long-running agentic work.",
+  },
+  {
+    provider: "anthropic",
+    id: "claude-sonnet-5-5",
+    name: "Claude Sonnet 5.5",
+    description: "Balanced speed and intelligence.",
+    tier: "balanced",
+  },
+  {
+    provider: "anthropic",
+    id: "claude-haiku-5-5",
+    name: "Claude Haiku 5.5",
+    description: "Fast and economical for quick, focused work.",
+    tier: "fast",
+  },
+  {
+    provider: "anthropic",
     id: "claude-fable-5-1",
     name: "Claude Fable 5.1",
-    description: "Deep reasoning and long-running agentic work.",
+    description: "The earlier Fable 5 release.",
+    legacy: true,
   },
   {
     provider: "anthropic",
@@ -62,8 +85,8 @@ export const MODEL_DIRECTORY: readonly ModelDirectoryEntry[] = [
     provider: "anthropic",
     id: "claude-sonnet-5",
     name: "Claude Sonnet 5",
-    description: "Balanced speed and intelligence.",
-    tier: "balanced",
+    description: "The earlier Sonnet 5 release.",
+    legacy: true,
   },
   {
     provider: "anthropic",
@@ -103,8 +126,8 @@ export const MODEL_DIRECTORY: readonly ModelDirectoryEntry[] = [
     provider: "anthropic",
     id: "claude-haiku-4-5",
     name: "Claude Haiku 4.5",
-    description: "Quick, focused tasks.",
-    tier: "fast",
+    description: "Older generation, kept for compatibility.",
+    legacy: true,
   },
   {
     provider: "anthropic",
@@ -122,31 +145,59 @@ export const MODEL_DIRECTORY: readonly ModelDirectoryEntry[] = [
   },
   {
     provider: "openai",
-    id: "gpt-6-astra",
-    name: "GPT-6 Astra",
+    id: "gpt-6.2-astra",
+    name: "GPT-6.2 Astra",
     description: "Frontier reasoning for demanding work.",
     featured: true,
     tier: "frontier",
   },
   {
     provider: "openai",
+    id: "gpt-6.2-sol",
+    name: "GPT-6.2 Sol",
+    description: "Complex professional and coding work.",
+  },
+  {
+    provider: "openai",
+    id: "gpt-6.1-terra",
+    name: "GPT-6.1 Terra",
+    description: "Balances capability and efficiency.",
+    tier: "balanced",
+  },
+  {
+    provider: "openai",
+    id: "gpt-6-luna",
+    name: "GPT-6 Luna",
+    description: "Fast, economical everyday work.",
+    tier: "fast",
+  },
+  {
+    provider: "openai",
+    id: "gpt-6-astra",
+    name: "GPT-6 Astra",
+    description: "The earlier GPT-6 Astra release.",
+    legacy: true,
+  },
+  {
+    provider: "openai",
     id: "gpt-5.6-sol",
     name: "GPT-5.6 Sol",
     description: "Complex professional and coding work.",
+    legacy: true,
   },
   {
     provider: "openai",
     id: "gpt-5.6-terra",
     name: "GPT-5.6 Terra",
     description: "Balances capability and efficiency.",
-    tier: "balanced",
+    legacy: true,
   },
   {
     provider: "openai",
     id: "gpt-5.6-luna",
     name: "GPT-5.6 Luna",
     description: "Fast, economical everyday work.",
-    tier: "fast",
+    legacy: true,
   },
   {
     provider: "google",
