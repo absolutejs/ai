@@ -5,6 +5,20 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "Admits @absolutejs/sync 4.0.0 as a peer (the range is now >=2.14.0 <5), so an app on the current sync release installs without a peer conflict"
+				},
+				{
+					"kind": "fixed",
+					"summary": "Depends on @absolutejs/search ^0.5.2, so an app installs one copy of @absolutejs/manifest"
+				}
+			],
+			"date": "2026-12-10",
+			"version": "0.9.5"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "Depends on @absolutejs/linked-providers 0.0.9, @absolutejs/search 0.5.1, so an app installs one copy of each instead of a nested older one"
 				}
