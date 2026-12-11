@@ -8,6 +8,7 @@ import type {
   AIProviderToolDefinition,
   AIToolResultClearing,
   AIUsage,
+  ReasoningConfig,
 } from "../../../types/ai";
 import type {
   AnthropicConfig,
@@ -36,12 +37,15 @@ import {
   anthropicEffortValue,
   anthropicReasoningMode,
   anthropicSupportsSampling,
+  anthropicThinkingHeadroom,
+  anthropicThinkingOff,
   resolveBudgetTokens,
 } from "./reasoning";
 
 const DEFAULT_BASE_URL = "https://api.anthropic.com";
 const API_VERSION = "2023-06-01";
 const DEFAULT_MAX_TOKENS = 32000;
+const THINKING_OUTPUT_CEILING = 128_000;
 const EVENT_PREFIX_LENGTH = 7;
 const DATA_PREFIX_LENGTH = 6;
 
@@ -386,11 +390,17 @@ const buildRequestBody = (
     body.context_management = contextManagementFor(params.toolResultClearing);
   }
 
+  const off =
+    params.reasoning?.effort === "none"
+      ? anthropicThinkingOff(params.model)
+      : undefined;
+  const reasoning: ReasoningConfig | undefined =
+    off === "lowest_effort" ? { effort: "low" } : params.reasoning;
   const mode =
-    params.reasoning && params.reasoning.effort !== "none"
+    reasoning && reasoning.effort !== "none"
       ? anthropicReasoningMode(params.model)
       : "none";
-  if (params.reasoning?.effort === "none") body.thinking = { type: "disabled" };
+  if (off === "disabled" || off === "between_tools") body.thinking = { type: off };
   const thinkingActive = mode !== "none";
 
   // Sampling params (temperature/top_p) are rejected outright by Opus 4.7/4.8 and
@@ -403,20 +413,34 @@ const buildRequestBody = (
     if (typeof params.topP === "number") body.top_p = params.topP;
   }
 
+  const effort =
+    mode === "effort" && reasoning
+      ? anthropicEffortValue(params.model, reasoning)
+      : null;
   if (mode === "effort" || mode === "adaptive") {
     body.thinking = { type: "adaptive" };
-    if (mode === "effort" && params.reasoning) {
-      const effort = anthropicEffortValue(params.model, params.reasoning);
-      if (effort) body.output_config = { effort };
-    }
-  } else if (mode === "legacy" && params.reasoning) {
-    const budget = resolveBudgetTokens(params.reasoning);
+    if (effort) body.output_config = { effort };
+  } else if (mode === "legacy" && reasoning) {
+    const budget = resolveBudgetTokens(reasoning);
     if (budget) {
       body.thinking = { budget_tokens: budget, type: "enabled" };
       // Extended thinking requires headroom: budget tokens + room to answer.
       body.max_tokens = Math.max(max, budget + max);
     }
   }
+  // A caller's maxTokens sizes the answer. Thinking spends max_tokens too, so
+  // a request that will think gets room for it on top, as the legacy budget
+  // path above does.
+  // Headroom never lifts a request past the 128K output every model that
+  // thinks by default allows, and never lowers what the caller asked for.
+  if (typeof params.maxTokens === "number" && mode !== "legacy")
+    body.max_tokens = Math.max(
+      max,
+      Math.min(
+        THINKING_OUTPUT_CEILING,
+        max + anthropicThinkingHeadroom(params.model, body.thinking, effort),
+      ),
+    );
 
   return body;
 };

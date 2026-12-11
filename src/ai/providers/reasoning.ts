@@ -87,6 +87,20 @@ const ANTHROPIC_NO_FORCED_TOOL = [
 ];
 export const anthropicAcceptsForcedTool = (model: string) =>
   !matches(model, ANTHROPIC_NO_FORCED_TOOL);
+// How a model turns thinking off when a caller asks for effort "none".
+// Fable and Mythos (every 5.x) and Opus 5.5+ think on every request and answer
+// `{ type: "disabled" }` with a 400, so "none" runs at their lowest effort.
+// Sonnet 5.5+ also rejects "disabled"; its off switch is `between_tools`.
+// Every other model takes "disabled".
+const ANTHROPIC_THINKING_ALWAYS_ON = [/fable-5/, /mythos-5/, /opus-5-[5-9]/];
+const ANTHROPIC_BETWEEN_TOOLS_OFF = [/sonnet-5-[5-9]/];
+export type AnthropicThinkingOff = "disabled" | "between_tools" | "lowest_effort";
+export const anthropicThinkingOff = (model: string): AnthropicThinkingOff => {
+  if (matches(model, ANTHROPIC_THINKING_ALWAYS_ON)) return "lowest_effort";
+  if (matches(model, ANTHROPIC_BETWEEN_TOOLS_OFF)) return "between_tools";
+
+  return "disabled";
+};
 export const anthropicSupportsSampling = (model: string) =>
   !matches(model, ANTHROPIC_NO_SAMPLING);
 
@@ -113,6 +127,34 @@ const budgetToEffort = (budget: number): ReasoningEffort => {
   if (budget <= 16384) return "high";
 
   return "max";
+};
+
+// Models that think on a request that sends no thinking setting, and those
+// whose default effort is medium rather than high.
+const ANTHROPIC_THINKS_BY_DEFAULT = [/fable-5/, /mythos-5/, /opus-5/, /sonnet-5/, /haiku-5/];
+const ANTHROPIC_DEFAULT_MEDIUM_EFFORT = [/opus-5-[5-9]/, /haiku-5/];
+
+/** Output tokens to add on top of the caller's maxTokens when the request will
+ *  think: thinking spends max_tokens, so without this a limit sized for the
+ *  answer cuts it off. `thinking` is the request's thinking field, if any. */
+export const anthropicThinkingHeadroom = (
+  model: string,
+  thinking: unknown,
+  effort: ReasoningEffort | null,
+) => {
+  const type =
+    typeof thinking === "object" && thinking !== null && "type" in thinking
+      ? thinking.type
+      : undefined;
+  const thinks =
+    type === "adaptive" ||
+    (thinking === undefined && matches(model, ANTHROPIC_THINKS_BY_DEFAULT));
+  if (!thinks) return 0;
+  const level =
+    effort ??
+    (matches(model, ANTHROPIC_DEFAULT_MEDIUM_EFFORT) ? "medium" : "high");
+
+  return EFFORT_BUDGET[level];
 };
 
 /** The portable effort a config asks for, deriving from budgetTokens if needed. */

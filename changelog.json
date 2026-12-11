@@ -6,6 +6,19 @@
 			"changes": [
 				{
 					"kind": "fixed",
+					"summary": "Effort none no longer sends a thinking setting the newest Claude models refuse: Opus 5.5, Fable and Mythos run at low effort, Sonnet 5.5 turns thinking off with between_tools, and other models keep disabled. A request that will think, including one to a model that thinks unasked (Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable), gets room for thinking on top of the caller's maxTokens, as the legacy budget path already did, capped at 128K and never below the caller's limit; before, thinking spent the answer's tokens and cut tool calls off at max_tokens",
+					"symbols": [
+						"anthropic"
+					]
+				}
+			],
+			"date": "2026-12-11",
+			"version": "0.9.6"
+		},
+		{
+			"changes": [
+				{
+					"kind": "fixed",
 					"summary": "Admits @absolutejs/sync 4.0.0 as a peer (the range is now >=2.14.0 <5), so an app on the current sync release installs without a peer conflict"
 				},
 				{
