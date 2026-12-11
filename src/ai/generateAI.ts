@@ -56,6 +56,14 @@ export type GenerateAIOptions = {
   /** Portable reasoning effort — translated per provider/model. */
   reasoning?: ReasoningConfig;
   signal?: AbortSignal;
+  /**
+   * `maxTokens` is a ceiling against runaway output, not a cut-off for a valid
+   * answer. When a response stops at it, the same request runs again with
+   * double the room, up to this many tokens; a cut-off partial answer is never
+   * returned as complete. Defaults to four times `maxTokens`. Set it equal to
+   * `maxTokens` to turn retries off. Each retry is a separate, billed request.
+   */
+  maxTokensCeiling?: number;
 };
 
 export type GenerateAIResult = {
@@ -70,6 +78,8 @@ export type GenerateAIResult = {
   text: string;
   toolCalls: GenerateAIToolCall[];
   usage?: AIUsage;
+  /** The provider's stop reason for the final attempt, when it reports one. */
+  stopReason?: string;
 };
 
 /**
@@ -77,7 +87,43 @@ export type GenerateAIResult = {
  * the full assembled text, any tool calls the model made (with input already
  * JSON-parsed by the provider), and final token usage.
  */
+// Stop reasons that mean the answer was cut off at max_tokens.
+const TRUNCATED = new Set(["max_tokens", "length"]);
+const CEILING_FACTOR = 4;
+
+/** Runs the request; when the answer stops at its token limit, runs it again
+ *  with double the room, up to the ceiling. Usage covers every attempt. */
 export const generateAI = async (
+  options: GenerateAIOptions,
+): Promise<GenerateAIResult> => {
+  const first = await generateOnce(options);
+  const limit = options.maxTokens;
+  if (limit === undefined || !TRUNCATED.has(first.stopReason ?? ""))
+    return first;
+  const ceiling = Math.max(
+    limit,
+    options.maxTokensCeiling ?? limit * CEILING_FACTOR,
+  );
+  const grow = async (
+    previous: GenerateAIResult,
+    tokens: number,
+  ): Promise<GenerateAIResult> => {
+    if (!TRUNCATED.has(previous.stopReason ?? "") || tokens >= ceiling)
+      return previous;
+    const next = Math.min(ceiling, tokens * 2);
+    const result = await generateOnce({ ...options, maxTokens: next });
+    const merged = {
+      ...result,
+      usage: mergeUsage(previous.usage, result.usage),
+    };
+
+    return grow(merged, next);
+  };
+
+  return grow(first, limit);
+};
+
+const generateOnce = async (
   options: GenerateAIOptions,
 ): Promise<GenerateAIResult> => {
   let requestMessages = options.messages;
@@ -124,6 +170,7 @@ export const generateAI = async (
   const images: AIImageData[] = [];
   let usage: AIUsage | undefined;
   let metadata: AIResponseMetadata | undefined;
+  let stopReason: string | undefined;
 
   for await (const chunk of stream) {
     if (chunk.type === "thinking") {
@@ -164,6 +211,7 @@ export const generateAI = async (
     } else if (chunk.type === "done") {
       usage = chunk.usage;
       metadata = chunk.metadata;
+      stopReason = chunk.stopReason || undefined;
     }
   }
 
@@ -174,6 +222,7 @@ export const generateAI = async (
     images,
     requestMessages,
     metadata,
+    stopReason,
     text,
     toolCalls,
     usage,
@@ -386,6 +435,8 @@ export type GenerateObjectAIOptions<T> = {
   toolName?: string;
   toolDescription?: string;
   maxTokens?: number;
+  /** See GenerateAIOptions.maxTokensCeiling. */
+  maxTokensCeiling?: number;
   temperature?: number;
   /** Portable reasoning effort — translated per provider/model. */
   reasoning?: ReasoningConfig;
@@ -456,6 +507,7 @@ export const generateObjectAI = async <T = unknown>(
       contextPolicy: options.contextPolicy,
       cacheSystemPrompt: options.cacheSystemPrompt,
       maxTokens: options.maxTokens,
+      maxTokensCeiling: options.maxTokensCeiling,
       maxRetries: options.maxRetries,
       messages,
       model: options.model,
