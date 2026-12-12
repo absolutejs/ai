@@ -1,3 +1,4 @@
+import { strictToolSchema } from "./strictToolSchema";
 import { toolOutputText, toolResultBlock } from "./toolOutput";
 import {
   StructuredOutputError,
@@ -434,6 +435,15 @@ export type GenerateObjectAIOptions<T> = {
   promptCaching?: boolean;
   toolName?: string;
   toolDescription?: string;
+  /**
+   * Constrain the answer to `schema` (Anthropic strict tool use), so the model
+   * cannot, for example, send a nested list as a JSON string. The schema is
+   * sent through `strictToolSchema`: keywords strict mode rejects are removed
+   * (enforce them in `validate`) and every object gets
+   * `additionalProperties: false`. Use only on models that support strict tool
+   * use; providers without it ignore the flag.
+   */
+  strict?: boolean;
   maxTokens?: number;
   /** See GenerateAIOptions.maxTokensCeiling. */
   maxTokensCeiling?: number;
@@ -485,8 +495,9 @@ export const generateObjectAI = async <T = unknown>(
     description:
       options.toolDescription ??
       "Return the final structured result. Call this exactly once.",
-    input_schema: options.schema,
+    input_schema: options.strict ? strictToolSchema(options.schema) : options.schema,
     name: toolName,
+    ...(options.strict ? { strict: true } : {}),
   };
 
   const maxRepairAttempts = Math.max(

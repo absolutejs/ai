@@ -119,6 +119,7 @@ const mapMessage = (msg: AIProviderMessage): AnthropicMessage => ({
 
 const mapToolDefinition = (tool: AIProviderToolDefinition) => ({
   ...(tool.deferLoading ? { defer_loading: true } : {}),
+  ...(tool.strict ? { strict: true } : {}),
   description: tool.description,
   input_schema: tool.input_schema,
   name: tool.name,

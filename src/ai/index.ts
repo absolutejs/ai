@@ -26,6 +26,7 @@ export {
   generateAIWithTools,
   generateObjectAI,
 } from "./generateAI";
+export { strictToolSchema } from "./strictToolSchema";
 export type {
   GenerateAIOptions,
   GenerateAIResult,

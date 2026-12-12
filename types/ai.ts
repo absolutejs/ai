@@ -441,6 +441,10 @@ export type AIProviderToolDefinition = {
   input_schema: Record<string, unknown>;
   /** See AIToolDefinition.deferLoading. */
   deferLoading?: boolean;
+  /** Constrain the model's input to `input_schema` exactly (Anthropic strict
+   *  tool use). The schema must already be strict-compatible; see
+   *  `strictToolSchema`. Providers without strict tool use ignore it. */
+  strict?: boolean;
 };
 
 export type AIProviderConfig = {
