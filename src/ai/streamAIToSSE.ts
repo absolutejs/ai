@@ -737,6 +737,15 @@ const streamTurns = async function* (
             "Aborted by caller.",
           );
         } else {
+          const followUp = await options.beforeComplete?.(turnState.fullResponse);
+          if (followUp && !signal.aborted) {
+            // A turn with no output has nothing to keep (an empty assistant
+            // message is refused by providers).
+            if (chunkState.contentBlocks.length > 0)
+              turnState.currentMessages.push({ content: chunkState.contentBlocks, role: "assistant" });
+            turnState.currentMessages.push({ content: followUp, role: "user" });
+            continue;
+          }
           finishReason = "complete";
           yield completeEvent(
             options,

@@ -879,6 +879,15 @@ export type StreamAIOptions = {
    *  stops, aborts, and errors. Unlike `onComplete`, this reports aggregate
    *  usage across every turn and may be async for durable metering. */
   onFinish?: (finish: AIStreamFinish) => void | Promise<void>;
+  /** streamAIToSSE: asked when the model ends a turn without calling a tool, before the
+   *  loop completes. Return text to keep going instead: the loop appends the
+   *  model's reply and that text as the next user message, and runs another
+   *  turn in the same stream, with the context it already has. Return
+   *  nothing to complete. For a caller that can tell the work isn't done (a
+   *  required check that hasn't run): ending and starting a fresh request
+   *  instead makes the model rebuild its context, which re-reads what this
+   *  one already holds. Bound it yourself; the loop asks every time. */
+  beforeComplete?: (fullResponse: string) => Promise<string | undefined> | string | undefined;
   maxTokens?: number;
   maxTurns?: number;
   /** Cumulative input+output token ceiling across all turns. When reached, the
