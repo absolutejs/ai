@@ -6,6 +6,20 @@
 			"changes": [
 				{
 					"kind": "added",
+					"summary": "streamAIToSSE takes beforeComplete: asked when the model ends a turn without calling a tool, it can return a follow-up message to keep the same stream going (the model's reply and the follow-up are appended and another turn runs with the context already built), instead of completing. For a caller that can tell the work is not done, such as a required check that has not run; ending and starting a fresh request made the model re-read what it already held. Returning nothing completes as before",
+					"symbols": [
+						"StreamAIOptions",
+						"streamAIToSSE"
+					]
+				}
+			],
+			"date": "2026-12-13",
+			"version": "0.10.0"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
 					"summary": "generateObjectAI takes strict: true to constrain the answer to its schema with Anthropic strict tool use, so a model can no longer send a nested list as a JSON string. The schema goes through the new strictToolSchema, which removes limits strict mode rejects (lengths, numeric ranges, array sizes, patterns, unknown formats; validate still enforces them) and closes every object with additionalProperties: false, and refuses objects with no listed properties or open additional properties. AIProviderToolDefinition gains strict, which the Anthropic provider sends on the tool. Off by default; use it only on models that support strict tool use",
 					"symbols": [
 						"generateObjectAI",
