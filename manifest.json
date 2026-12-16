@@ -1,0 +1,37 @@
+{
+  "contract": 2,
+  "identity": {
+    "name": "@absolutejs/ai",
+    "category": "ai",
+    "tagline": "Stream model responses and integrate AI providers into applications",
+    "description": "AI runtime, providers, streaming, and framework adapters extracted from AbsoluteJS",
+    "docsUrl": "https://github.com/absolutejs/ai"
+  },
+  "discovery": {
+    "intents": [
+      "stream model responses and integrate AI providers into applications"
+    ],
+    "keywords": ["ai"]
+  },
+  "integration": {
+    "mode": "code-first",
+    "description": "Import @absolutejs/ai in application code. Additional entry points include ./client, ./react, ./vue, ./svelte, ./angular."
+  },
+  "settings": {
+    "type": "object",
+    "properties": {}
+  },
+  "wiring": [],
+  "requires": {
+    "peers": [
+      {
+        "name": "elysia",
+        "range": "^2.0.0-beta.6"
+      },
+      {
+        "name": "@absolutejs/sync",
+        "range": ">=2.14.0 <5"
+      }
+    ]
+  }
+}

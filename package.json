@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/ai",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "homepage": "https://github.com/absolutejs/ai",
   "bugs": {
     "url": "https://github.com/absolutejs/ai/issues"
@@ -18,7 +18,10 @@
     "CHANGELOG.md",
     "README.md",
     "changelog.json",
-    "dist"
+    "dist",
+    "manifest.json",
+    "manifest.mjs",
+    "manifest.d.mts"
   ],
   "exports": {
     ".": {
@@ -100,7 +103,13 @@
     "./research": {
       "types": "./dist/src/ai/research.d.ts",
       "import": "./dist/ai/research.js"
-    }
+    },
+    "./manifest": {
+      "types": "./manifest.d.mts",
+      "import": "./manifest.mjs",
+      "default": "./manifest.mjs"
+    },
+    "./manifest.json": "./manifest.json"
   },
   "dependencies": {
     "@absolutejs/linked-providers": "^0.0.9",
@@ -219,5 +228,8 @@
         "dist/src/ai/models/index.d.ts"
       ]
     }
+  },
+  "absolutejs": {
+    "manifestContract": 2
   }
 }
