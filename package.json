@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/ai",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "homepage": "https://github.com/absolutejs/ai",
   "bugs": {
     "url": "https://github.com/absolutejs/ai/issues"
@@ -230,6 +230,667 @@
     }
   },
   "absolutejs": {
-    "manifestContract": 2
+    "manifestContract": 2,
+    "doctorWiring": {
+      "contract": 1,
+      "evidence": "ai-readiness",
+      "checkEnvironment": true,
+      "self": [
+        {
+          "path": ".",
+          "name": "anthropic",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ],
+          "alternativeCallbacks": {
+            "apiKey": "tokenSource"
+          },
+          "httpUrls": [
+            "baseUrl"
+          ],
+          "optionalStrings": [
+            "baseUrl"
+          ]
+        },
+        {
+          "path": "./anthropic",
+          "name": "anthropic",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ],
+          "alternativeCallbacks": {
+            "apiKey": "tokenSource"
+          },
+          "httpUrls": [
+            "baseUrl"
+          ],
+          "optionalStrings": [
+            "baseUrl"
+          ]
+        },
+        {
+          "path": ".",
+          "name": "gemini",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ],
+          "httpUrls": [
+            "baseUrl"
+          ],
+          "optionalStrings": [
+            "baseUrl"
+          ]
+        },
+        {
+          "path": "./gemini",
+          "name": "gemini",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ],
+          "httpUrls": [
+            "baseUrl"
+          ],
+          "optionalStrings": [
+            "baseUrl"
+          ]
+        },
+        {
+          "path": ".",
+          "name": "ollama",
+          "slot": "provider",
+          "httpUrls": [
+            "baseUrl"
+          ],
+          "optionalStrings": [
+            "baseUrl"
+          ]
+        },
+        {
+          "path": "./ollama",
+          "name": "ollama",
+          "slot": "provider",
+          "httpUrls": [
+            "baseUrl"
+          ],
+          "optionalStrings": [
+            "baseUrl"
+          ]
+        },
+        {
+          "path": ".",
+          "name": "openai",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ],
+          "alternativeCallbacks": {
+            "apiKey": "tokenSource"
+          },
+          "httpUrls": [
+            "baseUrl"
+          ],
+          "optionalStrings": [
+            "baseUrl"
+          ]
+        },
+        {
+          "path": "./openai",
+          "name": "openai",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ],
+          "alternativeCallbacks": {
+            "apiKey": "tokenSource"
+          },
+          "httpUrls": [
+            "baseUrl"
+          ],
+          "optionalStrings": [
+            "baseUrl"
+          ]
+        },
+        {
+          "path": ".",
+          "name": "openaiResponses",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ],
+          "alternativeCallbacks": {
+            "apiKey": "tokenSource"
+          },
+          "httpUrls": [
+            "baseUrl"
+          ],
+          "optionalStrings": [
+            "baseUrl"
+          ]
+        },
+        {
+          "path": "./openai-responses",
+          "name": "openaiResponses",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ],
+          "alternativeCallbacks": {
+            "apiKey": "tokenSource"
+          },
+          "httpUrls": [
+            "baseUrl"
+          ],
+          "optionalStrings": [
+            "baseUrl"
+          ]
+        },
+        {
+          "path": ".",
+          "name": "openrouter",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ],
+          "alternativeCallbacks": {
+            "apiKey": "tokenSource"
+          },
+          "httpUrls": [
+            "baseUrl"
+          ],
+          "optionalStrings": [
+            "baseUrl"
+          ]
+        },
+        {
+          "path": "./openrouter",
+          "name": "openrouter",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ],
+          "alternativeCallbacks": {
+            "apiKey": "tokenSource"
+          },
+          "httpUrls": [
+            "baseUrl"
+          ],
+          "optionalStrings": [
+            "baseUrl"
+          ]
+        },
+        {
+          "path": ".",
+          "name": "openrouterResponses",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ],
+          "alternativeCallbacks": {
+            "apiKey": "tokenSource"
+          },
+          "httpUrls": [
+            "baseUrl"
+          ],
+          "optionalStrings": [
+            "baseUrl"
+          ]
+        },
+        {
+          "path": "./openrouter",
+          "name": "openrouterResponses",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ],
+          "alternativeCallbacks": {
+            "apiKey": "tokenSource"
+          },
+          "httpUrls": [
+            "baseUrl"
+          ],
+          "optionalStrings": [
+            "baseUrl"
+          ]
+        },
+        {
+          "path": ".",
+          "name": "openrouterMessages",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ],
+          "alternativeCallbacks": {
+            "apiKey": "tokenSource"
+          },
+          "httpUrls": [
+            "baseUrl"
+          ],
+          "optionalStrings": [
+            "baseUrl"
+          ]
+        },
+        {
+          "path": "./openrouter",
+          "name": "openrouterMessages",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ],
+          "alternativeCallbacks": {
+            "apiKey": "tokenSource"
+          },
+          "httpUrls": [
+            "baseUrl"
+          ],
+          "optionalStrings": [
+            "baseUrl"
+          ]
+        },
+        {
+          "path": ".",
+          "name": "createOpenRouterClient",
+          "slot": "credentials",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ],
+          "alternativeCallbacks": {
+            "apiKey": "tokenSource"
+          },
+          "httpUrls": [
+            "baseUrl"
+          ],
+          "optionalStrings": [
+            "baseUrl"
+          ]
+        },
+        {
+          "path": "./openrouter",
+          "name": "createOpenRouterClient",
+          "slot": "credentials",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ],
+          "alternativeCallbacks": {
+            "apiKey": "tokenSource"
+          },
+          "httpUrls": [
+            "baseUrl"
+          ],
+          "optionalStrings": [
+            "baseUrl"
+          ]
+        },
+        {
+          "path": "./openrouter/sdk",
+          "name": "createOpenRouterSDK",
+          "slot": "credentials",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ],
+          "alternativeCallbacks": {
+            "apiKey": "tokenSource"
+          },
+          "httpUrls": [
+            "baseUrl"
+          ],
+          "optionalStrings": [
+            "baseUrl"
+          ]
+        },
+        {
+          "path": ".",
+          "name": "openaiCompatible",
+          "slot": "provider",
+          "strings": [
+            "apiKey",
+            "baseUrl"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ],
+          "alternativeCallbacks": {
+            "apiKey": "tokenSource"
+          },
+          "httpUrls": [
+            "baseUrl"
+          ]
+        },
+        {
+          "path": "./openai-compatible",
+          "name": "openaiCompatible",
+          "slot": "provider",
+          "strings": [
+            "apiKey",
+            "baseUrl"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ],
+          "alternativeCallbacks": {
+            "apiKey": "tokenSource"
+          },
+          "httpUrls": [
+            "baseUrl"
+          ]
+        },
+        {
+          "path": "./providers",
+          "name": "openaiCompatible",
+          "slot": "provider",
+          "strings": [
+            "apiKey",
+            "baseUrl"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ],
+          "alternativeCallbacks": {
+            "apiKey": "tokenSource"
+          },
+          "httpUrls": [
+            "baseUrl"
+          ]
+        },
+        {
+          "path": ".",
+          "name": "alibaba",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ]
+        },
+        {
+          "path": "./openai-compatible",
+          "name": "alibaba",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ]
+        },
+        {
+          "path": "./providers",
+          "name": "alibaba",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ]
+        },
+        {
+          "path": ".",
+          "name": "deepseek",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ]
+        },
+        {
+          "path": "./openai-compatible",
+          "name": "deepseek",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ]
+        },
+        {
+          "path": "./providers",
+          "name": "deepseek",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ]
+        },
+        {
+          "path": ".",
+          "name": "google",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ]
+        },
+        {
+          "path": "./openai-compatible",
+          "name": "google",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ]
+        },
+        {
+          "path": "./providers",
+          "name": "google",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ]
+        },
+        {
+          "path": ".",
+          "name": "meta",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ]
+        },
+        {
+          "path": "./openai-compatible",
+          "name": "meta",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ]
+        },
+        {
+          "path": "./providers",
+          "name": "meta",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ]
+        },
+        {
+          "path": ".",
+          "name": "mistralai",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ]
+        },
+        {
+          "path": "./openai-compatible",
+          "name": "mistralai",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ]
+        },
+        {
+          "path": "./providers",
+          "name": "mistralai",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ]
+        },
+        {
+          "path": ".",
+          "name": "moonshot",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ]
+        },
+        {
+          "path": "./openai-compatible",
+          "name": "moonshot",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ]
+        },
+        {
+          "path": "./providers",
+          "name": "moonshot",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ]
+        },
+        {
+          "path": ".",
+          "name": "xai",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ]
+        },
+        {
+          "path": "./openai-compatible",
+          "name": "xai",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ]
+        },
+        {
+          "path": "./providers",
+          "name": "xai",
+          "slot": "provider",
+          "strings": [
+            "apiKey"
+          ],
+          "noWhitespace": [
+            "apiKey"
+          ]
+        },
+        {
+          "path": ".",
+          "name": "createOAuth2ClientCredentialsTokenSource",
+          "slot": "credentials",
+          "strings": [
+            "tokenUrl",
+            "clientId",
+            "clientSecret"
+          ],
+          "httpUrls": [
+            "tokenUrl"
+          ]
+        }
+      ]
+    }
   }
 }

@@ -9,7 +9,8 @@
   },
   "discovery": {
     "intents": [
-      "stream model responses and integrate AI providers into applications"
+      "stream model responses and integrate AI providers into applications",
+      "Review provider configuration, tool schemas, fallback capacity and stream health"
     ],
     "keywords": ["ai"]
   },
@@ -33,5 +34,42 @@
         "range": ">=2.14.0 <5"
       }
     ]
+  },
+  "slots": {
+    "provider": {
+      "configPath": "$self",
+      "contract": "ai/provider",
+      "description": "Model providers and routing targets",
+      "required": false,
+      "known": [
+        "@absolutejs/ai#anthropic",
+        "@absolutejs/ai#gemini",
+        "@absolutejs/ai#ollama",
+        "@absolutejs/ai#openai",
+        "@absolutejs/ai#openaiResponses",
+        "@absolutejs/ai#openrouter",
+        "@absolutejs/ai#openrouterResponses",
+        "@absolutejs/ai#openrouterMessages",
+        "@absolutejs/ai#openaiCompatible",
+        "@absolutejs/ai#alibaba",
+        "@absolutejs/ai#deepseek",
+        "@absolutejs/ai#google",
+        "@absolutejs/ai#meta",
+        "@absolutejs/ai#mistralai",
+        "@absolutejs/ai#moonshot",
+        "@absolutejs/ai#xai"
+      ]
+    },
+    "credentials": {
+      "configPath": "$self",
+      "contract": "ai/credentials",
+      "description": "Credential sources and authenticated clients",
+      "required": false,
+      "known": [
+        "@absolutejs/ai#createOAuth2ClientCredentialsTokenSource",
+        "@absolutejs/ai#createOpenRouterClient",
+        "@absolutejs/ai/openrouter/sdk#createOpenRouterSDK"
+      ]
+    }
   }
 }

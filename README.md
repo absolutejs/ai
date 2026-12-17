@@ -621,3 +621,20 @@ retrieval IDs in `modelText`; keep full evidence in authorized storage and provi
 a read tool for exact quotations. This is explicit projection, not automatic
 truncation. Plain strings and results without `modelText` preserve their contents.
 Untrusted-tool hardening applies to both representations.
+
+## Doctor
+
+Run `absolute doctor --ai --production` (Doctor 0.24, AbsoluteJS beta.541) for an offline review of direct factory calls. Doctor checks required key or token callback inputs, literal URLs and missing environment bindings. No app import or provider request is required. Dynamic configuration still needs runtime verification.
+
+To check a representative request, explicitly run this inside the trusted app with a provider or model router, the raw provider stream parameters and your approved recovery policy.
+
+```ts
+import { inspectAIReadiness } from "@absolutejs/ai";
+
+const report = await inspectAIReadiness(provider, params, { recovery });
+await Bun.write("ai.json", JSON.stringify(report));
+```
+
+Run `absolute doctor --ai --evidence ai.json` within one minute. Preflight may send the request to each provider's token counter and limits API. Use synthetic input and approved routes. No generation or tool execution is requested. The default deadline is 15 seconds (maximum 45 seconds). At most 16 distinct models are checked in fallback order. Processing stops at the first failure. Providers must support input capacity. Caller-only counts produce a warning because hosted contributions are unknown. Tool checks cover names, required properties, strict preparation and tool choice. Provider acceptance still depends on the actual request.
+
+To observe generation, use `observeAIStream(options, record)` wherever you would call `streamWithProviderFallback(options)`. Consume the stream normally. It uses that same fallback implementation and makes no extra request. The callback gets a compact stream report with attempts, duration and outcome. Persist it privately, await your write separately and pass that JSON to the same command. A completed stream requires a done chunk and full consumption. Early return and errors are reported even after partial output. Reports exclude model names, prompts, chunks, provider errors and credentials. Local evidence is operator-supplied.

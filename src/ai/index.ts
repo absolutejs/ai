@@ -247,3 +247,5 @@ export type { AIInputPreflightOperation } from "./inputPreflight";
 export * from "./images";
 export * from "./video";
 export * from "./replicate";
+
+export { inspectAIReadiness, observeAIStream } from "./diagnostics";
