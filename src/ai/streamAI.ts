@@ -1,3 +1,4 @@
+import { recordAITurn } from "./healthLog";
 import { toolOutputText, toolResultBlock } from "./toolOutput";
 import { streamWithAIContext } from "./contextPolicy";
 import type {
@@ -890,7 +891,9 @@ export const streamAI = async (
       signal,
       startTime,
     );
+    recordAITurn();
   } catch (err) {
+    if (!signal.aborted) recordAITurn(err);
     await handleStreamError(
       socket,
       err,

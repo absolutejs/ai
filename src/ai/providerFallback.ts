@@ -1,5 +1,20 @@
 import type { AIChunk } from "../../types/ai";
 import { isProviderError } from "./errors/providerError";
+import { describeAIError, recordAIHealth } from "./healthLog";
+
+/* A fallback hides a provider's failure from the person waiting; the health
+ * checks still need to see it. */
+const recordFallback = (from: string, to: string, error: Error) =>
+  recordAIHealth("fallback", {
+    detail: {
+      from,
+      to,
+      ...(isProviderError(error) ? { provider: error.provider } : {}),
+    },
+    error: describeAIError(error),
+    kind: "fallback",
+    ok: true,
+  });
 
 export type AIProviderFallback = {
   models: readonly string[] | ((model: string) => readonly string[]);
@@ -78,6 +93,7 @@ export const inspectWithProviderFallback = async <T>(options: {
       options.signal?.throwIfAborted();
       const next = models[index + 1];
       if (!next || !isAIProviderFailure(error)) throw error;
+      recordFallback(model, next, error);
       await options.recovery?.onFallback?.({ from: model, to: next, error });
     }
   }
@@ -108,6 +124,7 @@ export async function* streamWithProviderFallback(options: {
       options.signal?.throwIfAborted();
       const next = models[index + 1];
       if (emitted || !next || !isAIProviderFailure(error)) throw error;
+      recordFallback(model, next, error);
       await options.onFallback?.({ from: model, to: next, error });
     }
   }

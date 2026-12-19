@@ -1,3 +1,4 @@
+import { recordVideoProvider } from "../mediaHealth";
 import { ProviderError } from "../errors/providerError";
 import { replicate, replicateOutputUrls } from "../replicate/client";
 import type {
@@ -60,6 +61,14 @@ export const replicateVideoInput: ReplicateVideoInputBuilder = (request) => {
   };
 };
 
+type ReplicateVideoProvider = AIVideoProvider & {
+  /** Waits for a prediction started earlier (a resumed job, say). */
+  resume: (
+    prediction: ReplicatePrediction,
+    signal?: AbortSignal,
+  ) => Promise<ReplicatePrediction>;
+};
+
 /** Video models hosted on Replicate (Kling, Seedance and others). */
 export const replicateVideos = (
   config: ReplicateVideosConfig,
@@ -73,7 +82,7 @@ export const replicateVideos = (
   const client = replicate(config);
   const runOptions = { timeoutMs: 900_000, ...config.run };
 
-  return {
+  const provider: ReplicateVideoProvider = {
     generate: async (request) => {
       const build = config.inputs?.[request.model] ?? replicateVideoInput;
       const prediction = await client.run(
@@ -116,4 +125,6 @@ export const replicateVideos = (
     resume: (prediction, signal) =>
       client.wait(prediction, { ...runOptions, signal }),
   };
+
+  return recordVideoProvider(provider);
 };

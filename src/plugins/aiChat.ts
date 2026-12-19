@@ -1,3 +1,8 @@
+import {
+  describeAIError,
+  markAIFeature,
+  recordAIHealth,
+} from "../ai/healthLog";
 import { Elysia } from "elysia";
 import { websocket } from "elysia/websocket";
 import type {
@@ -148,9 +153,36 @@ const resolveReasoning = (
     ? config.reasoning(providerName, model)
     : config.reasoning;
 
+/* Every conversation-store call, recorded for `@absolutejs/ai/health`. Values
+ * and errors pass through unchanged. */
+const recordedStore = (store: AIConversationStore): AIConversationStore =>
+  new Proxy(store, {
+    get: (target, property, receiver) => {
+      const value: unknown = Reflect.get(target, property, receiver);
+      if (typeof value !== "function") return value;
+
+      return async (...args: unknown[]) => {
+        try {
+          const result: unknown = await Reflect.apply(value, target, args);
+          recordAIHealth("store:conversations", { kind: "success", ok: true });
+
+          return result;
+        } catch (error) {
+          recordAIHealth("store:conversations", {
+            error: describeAIError(error),
+            kind: String(property),
+            ok: false,
+          });
+          throw error;
+        }
+      };
+    },
+  });
+
 export const aiChat = (config: AIChatPluginConfig) => {
   const path = config.path ?? DEFAULT_PATH;
-  const store: AIConversationStore = config.store ?? createMemoryStore();
+  markAIFeature("chat");
+  const store = recordedStore(config.store ?? createMemoryStore());
   const parseProvider = config.parseProvider ?? defaultParseProvider;
   const abortControllers = new Map<string, AbortController>();
   type ChatSocket = { readyState: number; send: (data: string) => void };

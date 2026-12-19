@@ -6,6 +6,45 @@
 			"changes": [
 				{
 					"kind": "added",
+					"summary": "`@absolutejs/ai/health`: described health checks for `@absolutejs/health`, with nothing to wire. `createAIHealthChecks()` judges each provider the app calls (a refused key, missing permission, unknown model or exhausted credit fails at once; an outage, an open breaker or a status page reporting it down fails; fallbacks and backups warn), the status watch, streamed turns, the chat plugin's conversation store, and image and video generation.",
+					"symbols": [
+						"createAIHealthChecks",
+						"clearAIHealthLog",
+						"resetProviderHealth"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "`deepseek`, `xai`, `mistralai`, `moonshot`, `alibaba`, `meta` and `google` run under their own provider names. They ran as `openai`: they shared OpenAI's circuit breaker (a DeepSeek outage failed real OpenAI requests fast, and an OpenAI status-page outage blocked DeepSeek), their `reasoning` settings were dropped, and DeepSeek, Moonshot, Alibaba and Mistral never got earlier reasoning back in their own format. `openaiCompatible` takes `providerName`.",
+					"symbols": [
+						"openaiCompatible",
+						"deepseek",
+						"xai",
+						"mistralai",
+						"moonshot",
+						"alibaba",
+						"meta",
+						"google"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "Provider health is shared by every entry point. Each built entry carried its own breaker, so `getProviderHealth` and `startProviderStatusMonitor` from `@absolutejs/ai` neither saw nor stopped a provider imported from `@absolutejs/ai/anthropic` (or any other subpath). `configureProviderResilience` now applies to all of them too.",
+					"symbols": [
+						"getProviderHealth",
+						"setProviderAvailability",
+						"startProviderStatusMonitor",
+						"configureProviderResilience"
+					]
+				}
+			],
+			"date": "2026-12-19",
+			"version": "0.12.0"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
 					"summary": "Add inspectAIReadiness for redacted model route and stream diagnostics.",
 					"symbols": [
 						"inspectAIReadiness"

@@ -185,6 +185,7 @@ export {
   getProviderHealth,
   withResilience,
   configureProviderResilience,
+  resetProviderHealth,
   setProviderAvailability,
 } from "./resilience";
 export type { ProviderHealth, ResilienceConfig } from "./resilience";
