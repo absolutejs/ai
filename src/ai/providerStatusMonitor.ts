@@ -2,6 +2,12 @@ import {
   PROVIDER_STATUS_PAGES,
   providerStatusPage,
 } from "./errors/providerError";
+import {
+  describeAIError,
+  noteStatusMonitor,
+  recordAIHealth,
+  stopStatusMonitorNote,
+} from "./healthLog";
 import { setProviderAvailability } from "./resilience";
 
 // Proactive provider availability via Atlassian Statuspage JSON (free, public,
@@ -139,7 +145,15 @@ export const fetchProviderApiStatus = async (
       reason: available ? "" : `page status: ${indicator}`,
       statusPageUrl: base,
     };
-  } catch {
+  } catch (error) {
+    // Still "available": a status page we cannot read never blocks a provider.
+    // The health checks see that it could not be read.
+    recordAIHealth(`status-page:${provider}`, {
+      error: describeAIError(error),
+      kind: "unreadable",
+      ok: false,
+    });
+
     return unknownStatus(provider);
   }
 };
@@ -170,6 +184,11 @@ export const startProviderStatusMonitor = (
       providers.map((provider) => fetchProviderApiStatus(provider)),
     );
     for (const status of results) {
+      if (status.indicator !== "unknown")
+        recordAIHealth(`status-page:${status.provider}`, {
+          kind: status.available ? "available" : "down",
+          ok: true,
+        });
       setProviderAvailability(status.provider, {
         available: status.available,
         indicator: status.indicator,
@@ -179,8 +198,12 @@ export const startProviderStatusMonitor = (
     }
   };
 
+  noteStatusMonitor(intervalMs);
   void tick();
   const timer = setInterval(() => void tick(), intervalMs);
 
-  return () => clearInterval(timer);
+  return () => {
+    clearInterval(timer);
+    stopStatusMonitorNote();
+  };
 };

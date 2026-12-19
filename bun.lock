@@ -12,6 +12,7 @@
       "devDependencies": {
         "@absolutejs/absolute": "^0.20.0-beta.0",
         "@absolutejs/changelog": "^0.10.3",
+        "@absolutejs/health": "0.6.0",
         "@absolutejs/isolated-jsc": "0.15.2",
         "@absolutejs/sync": "4.0.0",
         "@angular/core": "^21.0.0",
@@ -56,6 +57,8 @@
     "@absolutejs/egress": ["@absolutejs/egress@0.3.5", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" } }, "sha512-W9ou7BmVJrulBJYNiZlrKEcnykhDFY73O5u43aMVJURkSX3t8Na48vzKeDbJVO0NQQ8k/ePWXJto4z0MYY27dw=="],
 
     "@absolutejs/handoff": ["@absolutejs/handoff@0.1.2", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" } }, "sha512-Gp6/JAqKQbKESDm/3QLDh9t7QPbllz7u/vgmXrIR3WrPFAlAGOyjOwFLtRlR2xpFiqYv9tODi1NcJENsFoWK1Q=="],
+
+    "@absolutejs/health": ["@absolutejs/health@0.6.0", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "elysia": "^2.0.0-rc.0" }, "optionalPeers": ["elysia"] }, "sha512-Mgg0vOT9gEeWPrXZq9oQkuIavWQUU5u1U8YhK//CE6efeqDa1RVmHqtaIEZMkDG59WhXR92Z/eUvyoRBHf44EA=="],
 
     "@absolutejs/isolated-jsc": ["@absolutejs/isolated-jsc@0.15.2", "", { "dependencies": { "@absolutejs/telemetry": "^0.4.0" }, "bin": { "isolated-jsc": "dist/doctor.js", "isolated-jsc-doctor": "dist/doctor.js" } }, "sha512-jQpCbhhhesP/0quioJcjCuUEutaKuCDKiKbYPYVxUpZTqcEj++9DYqERxlPMFpSH/+urnE0S2bhWOkLt5WdQUw=="],
 
@@ -434,6 +437,8 @@
     "@absolutejs/egress/typebox": ["typebox@1.4.9", "", {}, "sha512-ZGAzjd4RT7qn4w1XmZ/J9tp8xM3rhBUcdJICsFcDhuGIaptSNJ8wbkvWDmi/1Q5Tt7ci41J2Zo4TWibq5F+tsw=="],
 
     "@absolutejs/handoff/typebox": ["typebox@1.4.9", "", {}, "sha512-ZGAzjd4RT7qn4w1XmZ/J9tp8xM3rhBUcdJICsFcDhuGIaptSNJ8wbkvWDmi/1Q5Tt7ci41J2Zo4TWibq5F+tsw=="],
+
+    "@absolutejs/health/typebox": ["typebox@1.4.9", "", {}, "sha512-ZGAzjd4RT7qn4w1XmZ/J9tp8xM3rhBUcdJICsFcDhuGIaptSNJ8wbkvWDmi/1Q5Tt7ci41J2Zo4TWibq5F+tsw=="],
 
     "@absolutejs/search/typebox": ["typebox@1.4.9", "", {}, "sha512-ZGAzjd4RT7qn4w1XmZ/J9tp8xM3rhBUcdJICsFcDhuGIaptSNJ8wbkvWDmi/1Q5Tt7ci41J2Zo4TWibq5F+tsw=="],
 

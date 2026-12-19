@@ -9,6 +9,7 @@ const serverBuild = await Bun.build({
   entrypoints: [
     "src/ai/index.ts",
     "src/ai/research.ts",
+    "src/ai/health.ts",
     "src/ai/client/index.ts",
     "src/ai/providers/anthropic.ts",
     "src/ai/providers/gemini.ts",

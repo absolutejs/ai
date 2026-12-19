@@ -1,3 +1,4 @@
+import { recordImageProvider } from "../mediaHealth";
 import { ProviderError } from "../errors/providerError";
 import { isRecord } from "./shared";
 import type {
@@ -32,7 +33,7 @@ export const remoteImageProvider = (
 ): AIImageProvider => {
   const name = config.name ?? "remote";
 
-  return {
+  const provider: AIImageProvider = {
     generate: async (request) => {
       const headers =
         typeof config.headers === "function"
@@ -73,6 +74,8 @@ export const remoteImageProvider = (
     },
     name,
   };
+
+  return recordImageProvider(provider);
 };
 
 export class AIImageRequestError extends Error {

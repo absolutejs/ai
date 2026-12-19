@@ -638,3 +638,43 @@ await Bun.write("ai.json", JSON.stringify(report));
 Run `absolute doctor --ai --evidence ai.json` within one minute. Preflight may send the request to each provider's token counter and limits API. Use synthetic input and approved routes. No generation or tool execution is requested. The default deadline is 15 seconds (maximum 45 seconds). At most 16 distinct models are checked in fallback order. Processing stops at the first failure. Providers must support input capacity. Caller-only counts produce a warning because hosted contributions are unknown. Tool checks cover names, required properties, strict preparation and tool choice. Provider acceptance still depends on the actual request.
 
 To observe generation, use `observeAIStream(options, record)` wherever you would call `streamWithProviderFallback(options)`. Consume the stream normally. It uses that same fallback implementation and makes no extra request. The callback gets a compact stream report with attempts, duration and outcome. Persist it privately, await your write separately and pass that JSON to the same command. A completed stream requires a done chunk and full consumption. Early return and errors are reported even after partial output. Reports exclude model names, prompts, chunks, provider errors and credentials. Local evidence is operator-supplied.
+
+## Health checks
+
+`@absolutejs/ai/health` gives `@absolutejs/health` described checks for the
+AI parts of an app. There is nothing to wire: every provider request,
+retry, fallback, status-page read, streamed turn, chat-store call and image
+or video generation is recorded as it happens, whichever entry point the
+provider came from.
+
+```ts
+import { createHealthChecker, healthPlugin } from "@absolutejs/health";
+import { createAIHealthChecks } from "@absolutejs/ai/health";
+
+const checker = createHealthChecker({
+  checks: createAIHealthChecks({ group: "Assistant" }),
+});
+app.use(await healthPlugin({ checker }));
+```
+
+A process that has not called a provider yet passes; a check fails on what
+happened.
+
+| Check | Audience | When it fails |
+| --- | --- | --- |
+| `ai_providers` | public | a provider the app calls refuses the key (401), lacks permission (403), does not have the model (404) or the account is out of credit, at once and until a request works; its status page reports it down; or its breaker opened. Any failed request warns. A provider the app falls back from, or one listed in `backupProviders`, warns instead. The app's own malformed or oversized request never counts |
+| `ai_status_pages` | team | `startProviderStatusMonitor` stopped reading (3 missed polls); a status page that cannot be read warns |
+| `ai_turns` | team | 3 streamed turns in a row failed for reasons other than the provider (a tool or hook that threw); an `onFinish` that throws warns |
+| `ai_conversation_store` | public | the `aiChat` plugin's store failed 3 calls in a row |
+| `ai_media` | public | an image or video provider refuses the key or credit, or failed 3 in a row. Prompts the provider refuses do not count |
+
+Options: `title`, `group`, `windowMs` (default 5 min), `failAfter` (default
+3), `graceMs` (default 2 min: a failing check passes while the app starts,
+with `observed.wouldBe`), `backupProviders`, and `describe` to change any
+check's title, impact, audience or summary. `clearAIHealthLog()` and
+`resetProviderHealth()` start clean, for tests or a process hosting several
+apps.
+
+Provider health is per process and shared by every entry point:
+`getProviderHealth` and `startProviderStatusMonitor` from `@absolutejs/ai`
+see and govern a provider imported from `@absolutejs/ai/anthropic`.

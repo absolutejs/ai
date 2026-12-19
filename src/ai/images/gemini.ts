@@ -1,3 +1,4 @@
+import { recordImageProvider } from "../mediaHealth";
 import {
   addUsage,
   EMPTY_USAGE,
@@ -182,7 +183,7 @@ export const geminiImages = (
       request,
     );
 
-  return {
+  const provider: AIImageProvider = {
     generate: async (request) => {
       const count = Math.max(1, request.count ?? 1);
       // Gemini reads images inline only, so a URL is fetched once here.
@@ -203,4 +204,6 @@ export const geminiImages = (
     },
     name: PROVIDER,
   };
+
+  return recordImageProvider(provider);
 };

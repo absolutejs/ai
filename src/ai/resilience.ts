@@ -5,6 +5,7 @@ import type {
   AIProviderStreamParams,
 } from "../../types/ai";
 import { ProviderError, providerStatusPage } from "./errors/providerError";
+import { recordAIHealth } from "./healthLog";
 
 // Resilience layer wrapped around every provider (via instrumentAIProvider).
 // Two behaviours, both automatic:
@@ -43,13 +44,11 @@ const DEFAULT_CONFIG: ResilienceConfig = {
   openMs: 30_000,
 };
 
-let config: ResilienceConfig = { ...DEFAULT_CONFIG };
-
 /** Override the global resilience defaults (retry counts, breaker thresholds). */
 export const configureProviderResilience = (
   partial: Partial<ResilienceConfig>,
 ): void => {
-  config = { ...config, ...partial };
+  state.config = { ...state.config, ...partial };
 };
 
 type CircuitState = "closed" | "open" | "half-open";
@@ -79,7 +78,34 @@ type HealthRecord = {
   external: ExternalStatus | null;
 };
 
-const health = new Map<string, HealthRecord>();
+type ResilienceState = {
+  config: ResilienceConfig;
+  health: Map<string, HealthRecord>;
+};
+
+// One breaker per process, shared by every bundled copy of this module: each
+// entry point (`@absolutejs/ai`, `@absolutejs/ai/anthropic`, …) inlines its own
+// copy, so a module-level map left a provider imported from a subpath invisible
+// to getProviderHealth and setProviderAvailability imported from the root.
+const STATE = Symbol.for("@absolutejs/ai/resilience");
+
+const isState = (value: unknown): value is ResilienceState =>
+  value instanceof Object &&
+  Reflect.get(value, "health") instanceof Map &&
+  Reflect.get(value, "config") instanceof Object;
+
+const state = ((): ResilienceState => {
+  const existing: unknown = Reflect.get(globalThis, STATE);
+  if (isState(existing)) return existing;
+  const fresh: ResilienceState = {
+    config: { ...DEFAULT_CONFIG },
+    health: new Map(),
+  };
+  Reflect.set(globalThis, STATE, fresh);
+
+  return fresh;
+})();
+const { health } = state;
 
 const recordFor = (provider: string): HealthRecord => {
   const existing = health.get(provider);
@@ -118,6 +144,12 @@ export const setProviderAvailability = (
   };
 };
 
+/** Forgets every provider's breaker state: for tests, and for a process
+ *  that hosts several apps and wants each to start clean. */
+export const resetProviderHealth = (): void => {
+  health.clear();
+};
+
 const noteSuccess = (provider: string): void => {
   const record = recordFor(provider);
   record.state = "closed";
@@ -136,9 +168,9 @@ const noteFailure = (provider: string, error: ProviderError): void => {
     status: error.status,
     type: error.type,
   };
-  if (record.consecutiveFailures >= config.failureThreshold) {
+  if (record.consecutiveFailures >= state.config.failureThreshold) {
     record.state = "open";
-    record.nextProbeAt = Date.now() + config.openMs;
+    record.nextProbeAt = Date.now() + state.config.openMs;
   }
 };
 
@@ -192,9 +224,32 @@ export function getProviderHealth(
   return [...health.entries()].map(([name, record]) => snapshot(name, record));
 }
 
+const HTTP_UNAUTHORIZED = 401;
+const HTTP_FORBIDDEN = 403;
+const HTTP_NOT_FOUND = 404;
+
+/* What a failed request says about the provider. A bad key, a missing
+ * permission, an unknown model and an exhausted account fail every request
+ * until someone fixes them; an outage is the provider's and passes; anything
+ * else (a malformed or oversized request) is the app's own request and says
+ * nothing about the provider, so it is recorded but not counted. */
+export const providerOutcome = (error: ProviderError) => {
+  const base = { error: error.message };
+  if (error.billingUnavailable) return { ...base, kind: "billing", ok: false };
+  if (error.status === HTTP_UNAUTHORIZED)
+    return { ...base, kind: "authentication", ok: false };
+  if (error.status === HTTP_FORBIDDEN)
+    return { ...base, kind: "permission", ok: false };
+  if (error.status === HTTP_NOT_FOUND)
+    return { ...base, kind: "model", ok: false };
+  if (error.retryable) return { ...base, kind: "outage", ok: false };
+
+  return { ...base, kind: "request", ok: true };
+};
+
 const backoffDelay = (attempt: number): number => {
-  const exponential = config.baseDelayMs * 2 ** attempt;
-  const capped = Math.min(exponential, config.maxDelayMs);
+  const exponential = state.config.baseDelayMs * 2 ** attempt;
+  const capped = Math.min(exponential, state.config.maxDelayMs);
   // Full jitter: spread retries so concurrent callers don't reconnect in lockstep.
   return Math.round(capped / 2 + (Math.random() * capped) / 2);
 };
@@ -305,6 +360,7 @@ export const withResilience = (
       billingFailure = null;
       billingProbe = false;
       noteSuccess(providerName);
+      recordAIHealth(`provider:${providerName}`, { kind: "success", ok: true });
     } catch (err) {
       // Aborts are the caller's intent — propagate without touching health.
       const providerError = ProviderError.from(err, providerName);
@@ -318,11 +374,19 @@ export const withResilience = (
         providerError.retryable &&
         attemptNo <
           (params.maxRetries === undefined
-            ? config.maxRetries
-            : Math.max(0, Math.min(config.maxRetries, params.maxRetries))) &&
+            ? state.config.maxRetries
+            : Math.max(
+                0,
+                Math.min(state.config.maxRetries, params.maxRetries),
+              )) &&
         !params.signal?.aborted;
 
       if (canRetry) {
+        recordAIHealth(`retry:${providerName}`, {
+          error: providerError.message,
+          kind: "retry",
+          ok: true,
+        });
         await sleep(backoffDelay(attemptNo), params.signal);
         yield* attempt(params, attemptNo + 1);
 
@@ -333,6 +397,11 @@ export const withResilience = (
       // authentication, and other non-retryable request errors do not indicate
       // an outage and must not poison health shared by later requests.
       if (providerError.retryable) noteFailure(providerName, providerError);
+      if (!params.signal?.aborted)
+        recordAIHealth(
+          `provider:${providerName}`,
+          providerOutcome(providerError),
+        );
       throw providerError;
     } finally {
       billingProbe = false;

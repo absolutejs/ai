@@ -1,3 +1,4 @@
+import { recordImageProvider } from "../mediaHealth";
 import { replicate, replicateOutputUrls } from "../replicate/client";
 import type { ReplicateConfig, ReplicateRunOptions } from "../replicate/client";
 import { mediaTypeOf, noImageError } from "./shared";
@@ -78,7 +79,7 @@ export const replicateImages = (
       ? image.url
       : client.fileInput(image.data, image.mediaType, { signal });
 
-  return {
+  const provider: AIImageProvider = {
     generate: async (request) => {
       const images = await Promise.all(
         (request.images ?? []).map((image) => file(image, request.signal)),
@@ -122,4 +123,6 @@ export const replicateImages = (
     },
     name: PROVIDER,
   };
+
+  return recordImageProvider(provider);
 };

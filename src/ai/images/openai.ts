@@ -1,3 +1,4 @@
+import { recordImageProvider } from "../mediaHealth";
 import { ProviderError } from "../errors/providerError";
 import {
   inputBytes,
@@ -165,7 +166,7 @@ export const openaiImages = (
   const fetchImpl = config.fetch ?? globalThis.fetch;
   const authorization = { authorization: `Bearer ${config.apiKey}` };
 
-  return {
+  const provider: AIImageProvider = {
     generate: async (request) => {
       const editing = (request.images?.length ?? 0) > 0;
       if (!editing) {
@@ -215,4 +216,6 @@ export const openaiImages = (
     },
     name: PROVIDER,
   };
+
+  return recordImageProvider(provider);
 };

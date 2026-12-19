@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/ai",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "homepage": "https://github.com/absolutejs/ai",
   "bugs": {
     "url": "https://github.com/absolutejs/ai/issues"
@@ -100,6 +100,10 @@
       "import": "./dist/ai/models/index.js",
       "types": "./dist/src/ai/models/index.d.ts"
     },
+    "./health": {
+      "types": "./dist/src/ai/health.d.ts",
+      "import": "./dist/ai/health.js"
+    },
     "./research": {
       "types": "./dist/src/ai/research.d.ts",
       "import": "./dist/ai/research.js"
@@ -117,6 +121,7 @@
     "@absolutejs/search": "^0.5.2"
   },
   "peerDependencies": {
+    "@absolutejs/health": ">=0.6.0 <0.7.0",
     "@absolutejs/isolated-jsc": ">=0.13.0",
     "@angular/core": "^21.0.0",
     "elysia": "^2.0.0-beta.6",
@@ -126,6 +131,9 @@
     "@absolutejs/sync": ">=2.14.0 <5"
   },
   "peerDependenciesMeta": {
+    "@absolutejs/health": {
+      "optional": true
+    },
     "@absolutejs/isolated-jsc": {
       "optional": true
     },
@@ -145,6 +153,7 @@
   "devDependencies": {
     "@absolutejs/absolute": "^0.20.0-beta.0",
     "@absolutejs/changelog": "^0.10.3",
+    "@absolutejs/health": "0.6.0",
     "@absolutejs/isolated-jsc": "0.15.2",
     "@absolutejs/sync": "4.0.0",
     "@angular/core": "^21.0.0",

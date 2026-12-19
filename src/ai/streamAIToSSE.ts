@@ -1,3 +1,4 @@
+import { describeAIError, recordAIHealth, recordAITurn } from "./healthLog";
 import {
   toolOutputText,
   toolOutputModelText,
@@ -236,7 +237,9 @@ export const streamAIToSSE = async function* (
       signal,
       options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS,
     );
+    if (!signal.aborted) recordAITurn();
   } catch (err) {
+    if (!signal.aborted) recordAITurn(err);
     // A throw during an abort still gets one clean terminal — distinguishable
     // from a natural completion — instead of being silently swallowed.
     if (signal.aborted) {
@@ -791,6 +794,11 @@ const streamTurns = async function* (
       });
     } catch (error) {
       console.error("[absolute-ai] onFinish rejected:", error);
+      recordAIHealth("callback", {
+        error: describeAIError(error),
+        kind: "onFinish",
+        ok: false,
+      });
     }
   }
 };
