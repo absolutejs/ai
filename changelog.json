@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "The optional `@absolutejs/health` peer now accepts 0.7 (`>=0.6.0 <0.8.0`), so apps on the current health release no longer get a peer warning. The health checks are tested against 0.7.0.",
+					"kind": "changed",
+					"summary": "Works with @absolutejs/health 0.7"
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.12.1"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "`@absolutejs/ai/health`: described health checks for `@absolutejs/health`, with nothing to wire. `createAIHealthChecks()` judges each provider the app calls (a refused key, missing permission, unknown model or exhausted credit fails at once; an outage, an open breaker or a status page reporting it down fails; fallbacks and backups warn), the status watch, streamed turns, the chat plugin's conversation store, and image and video generation.",
 					"symbols": [
