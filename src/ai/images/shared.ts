@@ -1,3 +1,4 @@
+import { spendCall } from "@absolutejs/billing/spend";
 import { ProviderError } from "../errors/providerError";
 import type { AIImageInput, AIImageMediaType, AIImageUsage } from "./types";
 
@@ -98,33 +99,38 @@ export const requestJson = async (
   url: string,
   init: RequestInit,
 ) => {
-  let response: Response;
-  try {
-    response = await fetchImpl(url, init);
-  } catch (error) {
-    if (init.signal?.aborted) throw error;
-    throw new ProviderError({
-      cause: error,
-      message: `${provider} image request failed: ${error instanceof Error ? error.message : String(error)}`,
-      provider,
-      retryable: true,
-    });
-  }
-  const body = await response.text();
-  if (!response.ok)
-    throw ProviderError.fromResponse(provider, response.status, body);
-  try {
-    const parsed: unknown = JSON.parse(body);
-    if (isRecord(parsed)) return parsed;
-  } catch {
-    /* Reported below. */
-  }
-  throw new ProviderError({
-    message: `${provider} image response was not JSON`,
-    provider,
-    retryable: false,
-    status: response.status,
-  });
+  return spendCall(
+    { kind: "image", route: provider, input: { body: init.body } },
+    async () => {
+      let response: Response;
+      try {
+        response = await fetchImpl(url, { ...init, redirect: "error" });
+      } catch (error) {
+        if (init.signal?.aborted) throw error;
+        throw new ProviderError({
+          cause: error,
+          message: `${provider} image request failed: ${error instanceof Error ? error.message : String(error)}`,
+          provider,
+          retryable: true,
+        });
+      }
+      const body = await response.text();
+      if (!response.ok)
+        throw ProviderError.fromResponse(provider, response.status, body);
+      try {
+        const parsed: unknown = JSON.parse(body);
+        if (isRecord(parsed)) return parsed;
+      } catch {
+        /* Reported below. */
+      }
+      throw new ProviderError({
+        message: `${provider} image response was not JSON`,
+        provider,
+        retryable: false,
+        status: response.status,
+      });
+    },
+  );
 };
 
 /** A provider answered without an image: refused, or nothing to show. */

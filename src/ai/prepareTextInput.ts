@@ -1,3 +1,4 @@
+import { dispatch } from "./spend";
 import { inspectAIContext, type AIContextBudget } from "./contextPolicy";
 import type {
   AIProviderConfig,
@@ -309,7 +310,7 @@ const prepareAITextInputInternal = async (
           ...options.contextBudget,
           providerFallback: options.providerFallback,
         })
-      : provider.stream(request)) {
+      : dispatch(provider, request)) {
       if (chunk.type === "text") updated += chunk.content;
       if (chunk.type === "done") {
         if (chunk.usage) options.onUsage?.(chunk.usage);

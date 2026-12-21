@@ -1,3 +1,4 @@
+import { delegates, dispatch } from "./spend";
 import type { AIChunk, AIProviderConfig } from "../../types/ai";
 
 /** Bound each provider request, excluding time spent executing host tools or funding approval. */
@@ -9,7 +10,7 @@ export const withProviderRequestTimeout = (
     throw new RangeError(
       "Provider request timeout must be positive and finite",
     );
-  return {
+  return delegates({
     ...provider,
     stream: async function* (params) {
       params.signal?.throwIfAborted();
@@ -36,9 +37,9 @@ export const withProviderRequestTimeout = (
       let complete = false;
       try {
         signal.throwIfAborted();
-        iterator = provider
-          .stream({ ...params, signal })
-          [Symbol.asyncIterator]();
+        iterator = dispatch(provider, { ...params, signal })[
+          Symbol.asyncIterator
+        ]();
         while (true) {
           const next = await Promise.race([iterator.next(), aborted]);
           if (next.done) {
@@ -63,5 +64,5 @@ export const withProviderRequestTimeout = (
         }
       }
     },
-  };
+  });
 };

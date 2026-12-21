@@ -71,7 +71,7 @@ export const replicateImageInput: ReplicateImageInputBuilder = (
 export const replicateImages = (
   config: ReplicateImagesConfig,
 ): AIImageProvider => {
-  const client = replicate(config);
+  const client = replicate(config,"image");
   // A URL (or data URL) is read by Replicate itself; bytes are sent inline
   // or uploaded, by size.
   const file = async (image: AIImageInput, signal?: AbortSignal) =>

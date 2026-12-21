@@ -438,6 +438,7 @@ const fetchGeminiStream = async function* (
     headers: {
       "Content-Type": "application/json",
     },
+    redirect: "error",
     method: "POST",
     signal,
   });
@@ -476,6 +477,7 @@ export const gemini = (config: GeminiConfig): AIProviderConfig => {
     body?: Record<string, unknown>,
   ) =>
     requestInputPreflight({
+      payload: body,
       provider: "gemini",
       model: params.model,
       operation: body ? "count_tokens" : "model_limits",
@@ -488,6 +490,7 @@ export const gemini = (config: GeminiConfig): AIProviderConfig => {
               "Content-Type": "application/json",
               "x-goog-api-key": config.apiKey,
             },
+            redirect: "error",
             method: body ? "POST" : "GET",
             body: body ? JSON.stringify(body) : undefined,
             signal,

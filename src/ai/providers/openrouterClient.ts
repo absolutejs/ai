@@ -1,3 +1,4 @@
+import { spendCall } from "@absolutejs/billing/spend";
 import { ProviderError } from "../errors/providerError";
 
 export type OpenRouterClientConfig = {
@@ -882,18 +883,27 @@ export const createOpenRouterClient = (config: OpenRouterClientConfig) => {
       body = JSON.stringify(options.body);
     }
     const { query, ...requestInit } = options;
-    const response = await fetchImpl(
-      withQuery(`${rootUrl}${normalizePath(path)}`, options.query),
-      { ...requestInit, body, headers },
+    return spendCall(
+      {
+        kind: "inference",
+        route: "openrouter",
+        input: { path, body, method: requestInit.method },
+      },
+      async () => {
+        const response = await fetchImpl(
+          withQuery(`${rootUrl}${normalizePath(path)}`, options.query),
+          { ...requestInit, body, headers, redirect: "error" },
+        );
+        if (!response.ok) {
+          throw ProviderError.fromResponse(
+            "openrouter",
+            response.status,
+            await response.text(),
+          );
+        }
+        return response;
+      },
     );
-    if (!response.ok) {
-      throw ProviderError.fromResponse(
-        "openrouter",
-        response.status,
-        await response.text(),
-      );
-    }
-    return response;
   };
 
   const requestRaw = (

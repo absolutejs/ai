@@ -1,6 +1,7 @@
+import { dispatch } from "./spend";
 import {
   providerFallbackModels,
-  streamWithProviderFallback,
+  streamCandidates,
   type AIProviderFallback,
 } from "./providerFallback";
 import type {
@@ -180,7 +181,7 @@ export const streamWithAIContext = async function* (
   params.signal?.throwIfAborted();
   if (policy !== false && policy.providerFallback) {
     const { providerFallback, ...singlePolicy } = policy;
-    yield* streamWithProviderFallback({
+    yield* streamCandidates({
       models: providerFallbackModels(params.model, providerFallback),
       signal: params.signal,
       onFallback: providerFallback.onFallback,
@@ -196,7 +197,7 @@ export const streamWithAIContext = async function* (
   }
   if (policy === false) {
     onPrepared?.(params);
-    yield* provider.stream(params);
+    yield* dispatch(provider, params);
     return;
   }
   let request = snapshot(params);
@@ -254,7 +255,7 @@ export const streamWithAIContext = async function* (
   try {
     request.signal?.throwIfAborted();
     onPrepared?.(request);
-    for await (const chunk of provider.stream(request)) {
+    for await (const chunk of dispatch(provider, request)) {
       emitted = true;
       yield chunk;
     }
@@ -272,6 +273,6 @@ export const streamWithAIContext = async function* (
       throw error;
     await recover("provider_rejection");
     onPrepared?.(request);
-    yield* provider.stream(request);
+    yield* dispatch(provider, request);
   }
 };

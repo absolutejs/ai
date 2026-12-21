@@ -1,3 +1,4 @@
+import { capacity } from "./spend";
 import { ProviderError, isProviderError } from "./errors/providerError";
 import type { AIProviderConfig, AIProviderStreamParams } from "../../types/ai";
 
@@ -62,8 +63,12 @@ export const inspectAIInput = async (
       "This provider does not expose model capacity and token counting.",
     );
   const [limits, tokens] = await Promise.all([
-    provider.inputCapacity.getLimits(params),
-    provider.inputCapacity.countTokens(params),
+    capacity(provider, params, "getLimits", () =>
+      provider.inputCapacity!.getLimits(params),
+    ),
+    capacity(provider, params, "countTokens", () =>
+      provider.inputCapacity!.countTokens(params),
+    ),
   ]).catch((error: unknown) => {
     // Provider subpaths may bundle their own AIInputError constructor. Preserve
     // the high-level error contract instead of leaking a different class copy.

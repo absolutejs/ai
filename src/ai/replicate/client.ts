@@ -1,3 +1,4 @@
+import { spendCall, SpendBlocked } from "@absolutejs/billing/spend";
 import { ProviderError } from "../errors/providerError";
 
 const DEFAULT_BASE_URL = "https://api.replicate.com/v1";
@@ -120,7 +121,7 @@ const sleep = (ms: number, signal?: AbortSignal) =>
  * transient failures, and cancels it when the caller gives up so nothing
  * keeps billing.
  */
-export const replicate = (config: ReplicateConfig) => {
+export const replicate = (config: ReplicateConfig,kind:"image"|"video"|"inference"="inference") => {
   const baseUrl = (config.baseUrl ?? DEFAULT_BASE_URL).replace(/\/$/, "");
   const fetchImpl = config.fetch ?? globalThis.fetch;
   const headers = { authorization: `Bearer ${config.apiToken}` };
@@ -129,27 +130,52 @@ export const replicate = (config: ReplicateConfig) => {
     path: string,
     init: RequestInit,
     retries: number,
-    attempt = 0,
+    attempt = 0,completion?:ReplicateRunOptions,
   ): Promise<unknown> => {
-    let response: Response;
+    let accepted=false;let response: Response;
     try {
-      response = await fetchImpl(`${baseUrl}${path}`, {
-        ...init,
-        headers: { ...headers, ...init.headers },
-      });
-    } catch (error) {
-      if (init.signal?.aborted || attempt >= retries) {
-        if (init.signal?.aborted) throw error;
-        throw new ProviderError({
-          cause: error,
-          message: `Replicate request failed: ${error instanceof Error ? error.message : String(error)}`,
-          provider: PROVIDER,
-          retryable: true,
+      const call = async () => {
+        const res = await fetchImpl(`${baseUrl}${path}`, {
+          ...init,
+          redirect: "error",
+          headers: { ...headers, ...init.headers },
         });
-      }
-      await sleep(1_000 * 2 ** attempt, init.signal ?? undefined);
+        if (!res.ok) throw res;
+ if(completion){
+ accepted=true
+ const result=await wait(parseReplicatePrediction(await res.json()),completion)
+ return Response.json({...result,metrics:{predict_time:result.predictSeconds}})
+ }
+        return res;
+      };
+      response =
+        init.method === "POST" && !path.endsWith("/cancel")
+          ? await spendCall(
+              {
+                kind,
+                route: "replicate",
+                input: { path, body: init.body },
+              },
+              call,
+            )
+          : await call();
+    } catch (error) {
+      if (accepted||error instanceof SpendBlocked) throw error;
+      if (error instanceof Response) response = error;
+      else {
+        if (init.signal?.aborted || attempt >= retries) {
+          if (init.signal?.aborted) throw error;
+          throw new ProviderError({
+            cause: error,
+            message: `Replicate request failed: ${error instanceof Error ? error.message : String(error)}`,
+            provider: PROVIDER,
+            retryable: true,
+          });
+        }
+        await sleep(1_000 * 2 ** attempt, init.signal ?? undefined);
 
-      return send(path, init, retries, attempt + 1);
+        return send(path, init, retries, attempt + 1,completion);
+      }
     }
     const text = await response.text();
     if (response.ok) return text ? JSON.parse(text) : null;
@@ -163,7 +189,7 @@ export const replicate = (config: ReplicateConfig) => {
       init.signal ?? undefined,
     );
 
-    return send(path, init, retries, attempt + 1);
+    return send(path, init, retries, attempt + 1,completion);
   };
 
   const cancel = async (id: string) => {
@@ -192,10 +218,11 @@ export const replicate = (config: ReplicateConfig) => {
   };
   const versions = new Map<string, string>();
 
+  const complete=Symbol("wait-for-prediction");
   const postPrediction = (
     path: string,
     body: Record<string, unknown>,
-    options: { signal?: AbortSignal; retries?: number },
+    options: { signal?: AbortSignal; retries?: number;[complete]?:ReplicateRunOptions },
   ) =>
     send(
       path,
@@ -205,7 +232,7 @@ export const replicate = (config: ReplicateConfig) => {
         method: "POST",
         signal: options.signal,
       },
-      options.retries ?? 3,
+      options.retries ?? 3,0,options[complete],
     );
 
   /**
@@ -216,7 +243,7 @@ export const replicate = (config: ReplicateConfig) => {
   const create = async (
     model: string,
     input: Record<string, unknown>,
-    options: { signal?: AbortSignal; retries?: number } = {},
+    options: { signal?: AbortSignal; retries?: number;[complete]?:ReplicateRunOptions } = {},
   ) => {
     const [name = model, pinned] = model.split(":");
     if (!name.includes("/") || pinned)
@@ -308,13 +335,7 @@ export const replicate = (config: ReplicateConfig) => {
     input: Record<string, unknown>,
     options: ReplicateRunOptions = {},
   ) =>
-    wait(
-      await create(model, input, {
-        retries: options.retries,
-        signal: options.signal,
-      }),
-      options,
-    );
+create(model,input,{signal:options.signal,retries:options.retries,[complete]:options});
 
   /**
    * A file input: a data URL when small, otherwise uploaded through the
@@ -381,7 +402,7 @@ export const replicate = (config: ReplicateConfig) => {
     };
   };
 
-  return { cancel, create, download, fileInput, get, latestVersion, run, wait };
+  return { cancel, create:(model:string,input:Record<string,unknown>,options?:{signal?:AbortSignal;retries?:number})=>create(model,input,options), download, fileInput, get, latestVersion, run, wait };
 };
 
 export type ReplicateClient = ReturnType<typeof replicate>;

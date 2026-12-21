@@ -678,3 +678,9 @@ apps.
 Provider health is per process and shared by every entry point:
 `getProviderHealth` and `startProviderStatusMonitor` from `@absolutejs/ai`
 see and govern a provider imported from `@absolutejs/ai/anthropic`.
+
+## Migrating to 0.13
+
+Every server request requires [Billing 0.27 spend admission](https://github.com/absolutejs/billing/blob/main/docs/spend.md). Install the same Billing version in the host. Wrap the entire operation, including context preparation, fallback, tools, stream iteration and media completion in one `withSpendRun`. Register chargeable tool callbacks with `paidTool`. Prefer the context router for built-in providers. The low-level fallback callback is itself a chargeable boundary. Bind the exact payload at the gateway, including inputs captured by custom callbacks. Reject routes that cannot enforce a single-use maximum or independently prove actual cost.
+
+Only confirmed no-effect failures can retry. On review, stop the worker, reconcile every outstanding permit and issue a new authorization for further work. Token estimates and generated content cannot settle spend. For offline fixtures explicitly use `withZeroCostSpend` with a synthetic allowlist. Never ship the test preload in an application.

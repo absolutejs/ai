@@ -1,3 +1,4 @@
+import { SpendBlocked,spendCall } from "@absolutejs/billing/spend";
 import { ProviderError } from "../errors/providerError";
 import type { AIImageProvider, AIImageRequest } from "./types";
 
@@ -52,12 +53,12 @@ export const withImageResilience = (
     attemptNo: number,
   ): ReturnType<AIImageProvider["generate"]> => {
     try {
-      return await provider.generate({
+      const call=()=>provider.generate({
         ...request,
         signal: attemptSignal(timeoutMs, request.signal),
-      });
+      });return await (Reflect.get(provider.generate,Symbol.for("@absolutejs/ai/image-spend/1"))?call():spendCall({kind:"image",route:provider.name,input:request},call))
     } catch (error) {
-      if (request.signal?.aborted) throw error;
+      if (error instanceof SpendBlocked || request.signal?.aborted) throw error;
       const timedOut =
         error instanceof Error &&
         (error.name === "TimeoutError" || error.name === "AbortError");

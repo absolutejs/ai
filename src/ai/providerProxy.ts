@@ -1,3 +1,6 @@
+import { spendStream } from "@absolutejs/billing/spend";
+import { delegates } from "./spend";
+import { dispatch } from "./spend";
 import type {
   AIChunk,
   AIProviderConfig,
@@ -186,9 +189,9 @@ export const createProviderProxyResponse = async (
   const signal = options.signal
     ? AbortSignal.any([options.signal, disconnectController.signal])
     : disconnectController.signal;
-  const iterator = provider
-    .stream({ ...params, signal })
-    [Symbol.asyncIterator]();
+  const iterator = dispatch(provider, { ...params, signal })[
+    Symbol.asyncIterator
+  ]();
   return new Response(
     streamResponseBody(
       iterator,
@@ -290,21 +293,28 @@ const parseRemoteStream = async function* (
 
 export const remoteProvider = (
   config: RemoteProviderConfig,
-): AIProviderConfig => ({
-  stream: async function* (params) {
-    const headers =
-      typeof config.headers === "function"
-        ? await config.headers()
-        : config.headers;
-    const response = await (config.fetch ?? fetch)(config.url, {
-      body: JSON.stringify(wireParams(params)),
-      headers: {
-        "content-type": "application/json",
-        ...Object.fromEntries(new Headers(headers)),
-      },
-      method: "POST",
-      signal: params.signal,
-    });
-    yield* parseRemoteStream(response);
-  },
-});
+): AIProviderConfig =>
+  delegates({
+    stream: (params) =>
+      spendStream(
+        { kind: "text", route: "remote", input: params },
+        async function* () {
+          const headers =
+            typeof config.headers === "function"
+              ? await config.headers()
+              : config.headers;
+          const response = await (config.fetch ?? fetch)(config.url, {
+            redirect: "error",
+            body: JSON.stringify(wireParams(params)),
+            headers: {
+              "content-type": "application/json",
+              ...Object.fromEntries(new Headers(headers)),
+            },
+            method: "POST",
+            signal: params.signal,
+          });
+          yield* parseRemoteStream(response);
+        },
+        (item) => item.type === "done",
+      ),
+  });

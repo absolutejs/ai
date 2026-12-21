@@ -38,10 +38,10 @@ export const recordImageProvider = (
   markAIFeature("media");
 
   return {
-    generate: (request) =>
+    generate: Object.assign((request:Parameters<AIImageProvider["generate"]>[0]) =>
       observe(`image:${provider.name}`, provider.name, request.signal, () =>
         provider.generate(request),
-      ),
+      ),{[Symbol.for("@absolutejs/ai/image-spend/1")]:true}),
     name: provider.name,
   };
 };

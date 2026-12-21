@@ -1,3 +1,8 @@
+export {
+  paidTool,
+  withSpendRun,
+  withZeroCostSpend,
+} from "@absolutejs/billing/spend";
 export { withProviderRequestTimeout } from "./providerRequestTimeout";
 export { StructuredOutputError } from "./structuredOutputError";
 export { aiChat } from "../plugins/aiChat";

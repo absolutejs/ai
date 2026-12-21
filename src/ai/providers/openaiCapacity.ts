@@ -255,12 +255,14 @@ export const openaiInputCapacity = (config: {
     ])
       if (body[key] !== undefined) counted[key] = body[key];
     const response = await requestInputPreflight({
+      payload: counted,
       provider: "openai",
       model: params.model,
       operation: "count_tokens",
       signal: params.signal,
       request: (signal) =>
         config.fetch(`${config.baseUrl}/v1/responses/input_tokens`, {
+          redirect: "error",
           method: "POST",
           headers,
           body: JSON.stringify(counted),

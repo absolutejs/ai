@@ -1,3 +1,4 @@
+import { delegates } from "../spend";
 import type {
   AIProviderConfig,
   AIProviderStreamParams,
@@ -867,31 +868,32 @@ const withOpenRouterPolicy = (
   provider: AIProviderConfig,
   allowedModels: readonly string[] | undefined,
   allowedPresets: readonly string[] | undefined,
-): AIProviderConfig => ({
-  stream: (params) => {
-    if (params.model.startsWith("@preset/")) {
-      assertAllowedPreset(
-        params.model.slice("@preset/".length),
-        allowedPresets,
-      );
-    } else {
-      const presetSeparator = params.model.indexOf("@preset/");
-      if (presetSeparator >= 0) {
-        assertAllowedModel(
-          params.model.slice(0, presetSeparator),
-          allowedModels,
-        );
+): AIProviderConfig =>
+  delegates({
+    stream: (params) => {
+      if (params.model.startsWith("@preset/")) {
         assertAllowedPreset(
-          params.model.slice(presetSeparator + "@preset/".length),
+          params.model.slice("@preset/".length),
           allowedPresets,
         );
       } else {
-        assertAllowedModel(params.model, allowedModels);
+        const presetSeparator = params.model.indexOf("@preset/");
+        if (presetSeparator >= 0) {
+          assertAllowedModel(
+            params.model.slice(0, presetSeparator),
+            allowedModels,
+          );
+          assertAllowedPreset(
+            params.model.slice(presetSeparator + "@preset/".length),
+            allowedPresets,
+          );
+        } else {
+          assertAllowedModel(params.model, allowedModels);
+        }
       }
-    }
-    return provider.stream(params);
-  },
-});
+      return provider.stream(params);
+    },
+  });
 
 /**
  * OpenRouter provider for the shared AbsoluteJS AI contract.

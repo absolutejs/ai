@@ -843,6 +843,7 @@ const fetchResponsesStream = async function* (
     ...h2IfHttps(target),
     body: JSON.stringify(body),
     headers: requestHeaders,
+    redirect: "error",
     method: "POST",
     signal,
   });

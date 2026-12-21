@@ -1,3 +1,4 @@
+import { spendCall, SpendBlocked } from "@absolutejs/billing/spend";
 import { ProviderError, isProviderError } from "./errors/providerError";
 import { AIInputError, capacityJson } from "./inputCapacity";
 
@@ -105,6 +106,7 @@ export const requestInputPreflight = async (options: {
   provider: string;
   model: string;
   operation: AIInputPreflightOperation;
+  payload?: unknown;
   signal?: AbortSignal;
   request: (signal: AbortSignal) => Promise<Response>;
 }) => {
@@ -116,12 +118,22 @@ export const requestInputPreflight = async (options: {
     options.signal?.throwIfAborted();
     try {
       signal.throwIfAborted();
-      return await capacityJson(
-        await options.request(signal),
-        options.provider,
+      return await spendCall(
+        {
+          kind: "context",
+          route: options.provider,
+          input: {
+            model: options.model,
+            operation: options.operation,
+            payload: options.payload,
+          },
+        },
+        async () =>
+          capacityJson(await options.request(signal), options.provider),
       );
     } catch (error) {
       options.signal?.throwIfAborted();
+      if (error instanceof SpendBlocked) throw error;
       const code = transportCode(error);
       const capacityError = error instanceof AIInputError ? error : undefined;
       const providerError = isProviderError(error)

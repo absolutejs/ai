@@ -331,6 +331,7 @@ const fetchAndStream = async function* (
   const response = await fetch(`${baseUrl}/api/chat`, {
     body: JSON.stringify(requestBody),
     headers: { "Content-Type": "application/json" },
+    redirect: "error",
     method: "POST",
     signal: params.signal,
   });

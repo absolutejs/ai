@@ -1,3 +1,4 @@
+import { delegates } from "../spend";
 import type {
   AIChunk,
   AIProviderConfig,
@@ -16,7 +17,7 @@ export const instrumentAIProvider = (
 ): AIProviderConfig => {
   const resilient = withResilience(provider, providerName);
 
-  return {
+  return delegates({
     ...resilient,
     stream: (params: AIProviderStreamParams) => {
       if (!params.onUsage && !params.onSpan) {
@@ -24,7 +25,7 @@ export const instrumentAIProvider = (
       }
       return tapStream(resilient.stream(params), params, providerName);
     },
-  };
+  });
 };
 
 async function* tapStream(

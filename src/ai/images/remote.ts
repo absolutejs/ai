@@ -1,3 +1,4 @@
+import {spendCall} from "@absolutejs/billing/spend";
 import { recordImageProvider } from "../mediaHealth";
 import { ProviderError } from "../errors/providerError";
 import { isRecord } from "./shared";
@@ -34,7 +35,7 @@ export const remoteImageProvider = (
   const name = config.name ?? "remote";
 
   const provider: AIImageProvider = {
-    generate: async (request) => {
+    generate: async (request) => spendCall({kind:"image",route:name,input:request},async()=>{
       const headers =
         typeof config.headers === "function"
           ? await config.headers()
@@ -47,7 +48,7 @@ export const remoteImageProvider = (
             "content-type": "application/json",
             ...Object.fromEntries(new Headers(headers)),
           },
-          method: "POST",
+          redirect:"error",method: "POST",
           signal: request.signal,
         });
       } catch (error) {
@@ -71,7 +72,7 @@ export const remoteImageProvider = (
         });
 
       return body as AIImageResult;
-    },
+    }),
     name,
   };
 

@@ -79,7 +79,7 @@ export const replicateVideos = (
     signal?: AbortSignal,
   ) => Promise<ReplicatePrediction>;
 } => {
-  const client = replicate(config);
+  const client = replicate(config,"video");
   const runOptions = { timeoutMs: 900_000, ...config.run };
 
   const provider: ReplicateVideoProvider = {

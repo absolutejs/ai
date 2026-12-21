@@ -368,10 +368,7 @@ const buildRequestBody = (
     body.tools = tools;
     if (params.toolChoice === "auto" || params.toolChoice === "none") {
       body.tool_choice = { type: params.toolChoice };
-    } else if (
-      params.toolChoice &&
-      !anthropicAcceptsForcedTool(params.model)
-    ) {
+    } else if (params.toolChoice && !anthropicAcceptsForcedTool(params.model)) {
       // These models refuse a forced tool with a 400; `auto` with the
       // caller's tools is the documented substitute, and callers that
       // need the call (generateObjectAI) already ask again without one.
@@ -401,7 +398,8 @@ const buildRequestBody = (
     reasoning && reasoning.effort !== "none"
       ? anthropicReasoningMode(params.model)
       : "none";
-  if (off === "disabled" || off === "between_tools") body.thinking = { type: off };
+  if (off === "disabled" || off === "between_tools")
+    body.thinking = { type: off };
   const thinkingActive = mode !== "none";
 
   // Sampling params (temperature/top_p) are rejected outright by Opus 4.7/4.8 and
@@ -1065,6 +1063,7 @@ const fetchAndStream = async function* (
     ...h2IfHttps(target),
     body: JSON.stringify(body),
     headers: requestHeaders,
+    redirect: "error",
     method: "POST",
     signal: params.signal,
   });
@@ -1115,12 +1114,14 @@ export const anthropic = (config: AnthropicConfig): AIProviderConfig => {
       headers.set("x-api-key", token);
     }
     return requestInputPreflight({
+      payload: body,
       provider: "anthropic",
       model: params.model,
       operation: body ? "count_tokens" : "model_limits",
       signal: params.signal,
       request: (signal) =>
         (config.fetch ?? fetch)(`${baseUrl}${path}`, {
+          redirect: "error",
           method: body ? "POST" : "GET",
           headers,
           body: body ? JSON.stringify(body) : undefined,

@@ -1,3 +1,5 @@
+import { HTTPClient } from "@openrouter/sdk/lib/http.js";
+import { spendCall } from "@absolutejs/billing/spend";
 import {
   OpenRouter as OfficialOpenRouterSDK,
   type SDKOptions,
@@ -41,7 +43,7 @@ export const createOpenRouterSDK = (config: OpenRouterSDKConfig = {}) => {
     tokenSource,
     ...options
   } = config;
-  return new OfficialOpenRouterSDK({
+  return new OpenRouterSDK({
     ...options,
     apiKey: tokenSource ? async () => Promise.resolve(tokenSource()) : apiKey,
     appCategories: appCategories?.join(","),
@@ -51,6 +53,38 @@ export const createOpenRouterSDK = (config: OpenRouterSDKConfig = {}) => {
   });
 };
 
-export { OfficialOpenRouterSDK as OpenRouterSDK };
+export class OpenRouterSDK extends OfficialOpenRouterSDK {
+  constructor(options: SDKOptions = {}) {
+    const base = options.httpClient ?? new HTTPClient();
+    const httpClient = new HTTPClient({
+      fetcher: async (input, init) => {
+        const request = new Request(input, { ...init, redirect: "error" });
+        const url = new URL(request.url);
+        try {
+          return await spendCall(
+            {
+              kind: "inference",
+              route: "openrouter-sdk",
+              input: {
+                path: url.pathname,
+                method: request.method,
+                body: request.body ? await request.clone().arrayBuffer() : null,
+              },
+            },
+            async () => {
+              const response = await base.request(request);
+              if (!response.ok) throw response;
+              return response;
+            },
+          );
+        } catch (error) {
+          if (error instanceof Response) return error;
+          throw error;
+        }
+      },
+    });
+    super({ ...options, httpClient });
+  }
+}
 export type { SDKOptions as OfficialOpenRouterSDKOptions } from "@openrouter/sdk";
 export type { RequestOptions as OpenRouterSDKRequestOptions } from "@openrouter/sdk/lib/sdks.js";

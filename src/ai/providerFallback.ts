@@ -1,3 +1,4 @@
+import { spendStream } from "@absolutejs/billing/spend";
 import type { AIChunk } from "../../types/ai";
 import { isProviderError } from "./errors/providerError";
 import { describeAIError, recordAIHealth } from "./healthLog";
@@ -102,7 +103,7 @@ export const inspectWithProviderFallback = async <T>(options: {
 
 /** Never replay a stream after any chunk (including tools or usage), or after
  * caller cancellation. Each candidate owns its own preflight and metering. */
-export async function* streamWithProviderFallback(options: {
+export async function* streamCandidates(options: {
   models: readonly string[];
   stream: (model: string) => AsyncIterable<AIChunk>;
   signal?: AbortSignal;
@@ -128,4 +129,20 @@ export async function* streamWithProviderFallback(options: {
       await options.onFallback?.({ from: model, to: next, error });
     }
   }
+}
+
+// Public callbacks can dispatch directly, so each candidate needs admission.
+// The context router uses streamCandidates with its own per-request guards.
+export function streamWithProviderFallback(
+  options: Parameters<typeof streamCandidates>[0],
+) {
+  return streamCandidates({
+    ...options,
+    stream: (model) =>
+      spendStream(
+        { kind: "text", route: "fallback", input: { model } },
+        () => options.stream(model),
+        (chunk) => chunk.type === "done",
+      ),
+  });
 }

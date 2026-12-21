@@ -1,3 +1,5 @@
+import { SpendBlocked } from "@absolutejs/billing/spend";
+import { delegates, dispatch } from "./spend";
 import { isProviderError } from "./errors/providerError";
 import type {
   AIChunk,
@@ -353,7 +355,7 @@ export const withResilience = (
   ): AsyncIterable<AIChunk> {
     let yielded = false;
     try {
-      for await (const chunk of provider.stream(params)) {
+      for await (const chunk of dispatch(provider, params, providerName)) {
         yielded = true;
         yield chunk;
       }
@@ -362,6 +364,7 @@ export const withResilience = (
       noteSuccess(providerName);
       recordAIHealth(`provider:${providerName}`, { kind: "success", ok: true });
     } catch (err) {
+      if (err instanceof SpendBlocked) throw err;
       // Aborts are the caller's intent — propagate without touching health.
       const providerError = ProviderError.from(err, providerName);
       if (providerError.billingUnavailable) {
@@ -408,7 +411,7 @@ export const withResilience = (
     }
   };
 
-  return {
+  return delegates({
     ...provider,
     ...(provider.inputCapacity
       ? {
@@ -446,5 +449,5 @@ export const withResilience = (
       if (billingFailure) billingProbe = true;
       yield* attempt(params, 0);
     },
-  };
+  });
 };

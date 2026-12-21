@@ -1,3 +1,4 @@
+import { delegates, dispatch, capacity as guardedCapacity } from "./spend";
 import type { AIProviderConfig, AIProviderStreamParams } from "../../types/ai";
 import { AIInputError } from "./inputCapacity";
 
@@ -26,7 +27,7 @@ export const createAIProviderRouter = (
       );
     return result;
   };
-  return {
+  return delegates({
     inputCapacity: {
       outputTokens: (params) => capacity(params).outputTokens?.(params),
       isContextError: (error) =>
@@ -34,11 +35,17 @@ export const createAIProviderRouter = (
           (provider) =>
             provider.inputCapacity?.isContextError?.(error) === true,
         ),
-      getLimits: async (params) => capacity(params).getLimits(params),
+      getLimits: async (params) =>
+        guardedCapacity(resolve(params), params, "getLimits", () =>
+          capacity(params).getLimits(params),
+        ),
       countScope: (params) =>
         capacity(params).countScope?.(params) ?? "request",
-      countTokens: async (params) => capacity(params).countTokens(params),
+      countTokens: async (params) =>
+        guardedCapacity(resolve(params), params, "countTokens", () =>
+          capacity(params).countTokens(params),
+        ),
     },
-    stream: (params) => resolve(params).stream(params),
-  };
+    stream: (params) => dispatch(resolve(params), params),
+  });
 };
