@@ -185,7 +185,12 @@ export const aiChat = (config: AIChatPluginConfig) => {
   const store = recordedStore(config.store ?? createMemoryStore());
   const parseProvider = config.parseProvider ?? defaultParseProvider;
   const abortControllers = new Map<string, AbortController>();
-  type ChatSocket = { readyState: number; send: (data: string) => void };
+  const sockets = new Map<string, AbortController>();
+  type ChatSocket = {
+    id: string;
+    readyState: number;
+    send: (data: string) => void;
+  };
   type QueuedUserTurn = {
     attachments?: AIAttachment[];
     clientMessageId: string;
@@ -262,39 +267,51 @@ export const aiChat = (config: AIChatPluginConfig) => {
     attachments?: AIAttachment[],
     queueSignal?: AbortSignal,
   ) => {
+    const connection = sockets.get(ws.id);
+    if (
+      !connection ||
+      connection.signal.aborted ||
+      ws.readyState !== 1 ||
+      queueSignal?.aborted
+    )
+      return;
     const assistantMessageId = generateId();
     const parsed = parseProvider(rawContent);
     const { content, providerName } = parsed;
 
     const conversation = await store.getOrCreate(conversationId);
+    if (connection.signal.aborted || queueSignal?.aborted) return;
     const history = getHistory(conversation);
 
     const controller = new AbortController();
     abortControllers.set(conversationId, controller);
-    const abortFromQueue = () => controller.abort();
-    queueSignal?.addEventListener("abort", abortFromQueue, { once: true });
-
-    appendMessage(conversation, {
-      attachments,
-      content,
-      conversationId,
-      id: clientMessageId,
-      role: "user",
-      timestamp: Date.now(),
-    });
-    await store.set(conversationId, conversation);
-
-    const model = resolveModel(config, parsed);
-    const userMessage = buildUserMessage(content, attachments);
-
+    const signal = AbortSignal.any([
+      controller.signal,
+      connection.signal,
+      ...(queueSignal ? [queueSignal] : []),
+    ]);
     try {
+      appendMessage(conversation, {
+        attachments,
+        content,
+        conversationId,
+        id: clientMessageId,
+        role: "user",
+        timestamp: Date.now(),
+      });
+      await store.set(conversationId, conversation);
+
+      const model = resolveModel(config, parsed);
+      const userMessage = buildUserMessage(content, attachments);
+
+      if (signal.aborted) return;
       await streamAI(ws, conversationId, assistantMessageId, {
         contextPolicy: config.contextPolicy,
         maxTurns: config.maxTurns,
         messages: [...history, userMessage],
         model,
         provider: config.provider(providerName),
-        signal: controller.signal,
+        signal,
         systemPrompt: config.systemPrompt,
         reasoning: resolveReasoning(config, providerName, model),
         tools: resolveTools(config, providerName, model),
@@ -316,7 +333,6 @@ export const aiChat = (config: AIChatPluginConfig) => {
         },
       });
     } finally {
-      queueSignal?.removeEventListener("abort", abortFromQueue);
       if (abortControllers.get(conversationId) === controller) {
         abortControllers.delete(conversationId);
       }
@@ -342,9 +358,9 @@ export const aiChat = (config: AIChatPluginConfig) => {
           signal,
         );
       },
-      onError: (error, turn) => {
+      onError: (_error, turn) => {
         sendServerEvent(turn.input.ws, {
-          message: error instanceof Error ? error.message : "AI turn failed",
+          message: "AI turn failed",
           type: "error",
         });
       },
@@ -448,7 +464,7 @@ export const aiChat = (config: AIChatPluginConfig) => {
       })
       .get(
         `${path}/sse/:conversationId/:messageId`,
-        async function* ({ params }) {
+        async function* ({ params, request }) {
           const { conversationId, messageId } = params;
           const conversation = await store.get(conversationId);
 
@@ -478,34 +494,42 @@ export const aiChat = (config: AIChatPluginConfig) => {
             lastMsg?.attachments,
           );
 
-          const sseStream = streamAIToSSE(
-            conversationId,
-            messageId,
-            {
-              contextPolicy: config.contextPolicy,
-              maxTurns: config.maxTurns,
-              messages: [...history.slice(0, EXCLUDE_LAST_OFFSET), userMessage],
-              model,
-              provider: config.provider(providerName),
-              signal: controller.signal,
-              systemPrompt: config.systemPrompt,
-              reasoning: resolveReasoning(config, providerName, model),
-              tools: resolveTools(config, providerName, model),
-            },
-            renderers,
-          );
+          try {
+            if (request.signal.aborted) return;
+            const sseStream = streamAIToSSE(
+              conversationId,
+              messageId,
+              {
+                contextPolicy: config.contextPolicy,
+                maxTurns: config.maxTurns,
+                messages: [
+                  ...history.slice(0, EXCLUDE_LAST_OFFSET),
+                  userMessage,
+                ],
+                model,
+                provider: config.provider(providerName),
+                signal: AbortSignal.any([controller.signal, request.signal]),
+                systemPrompt: config.systemPrompt,
+                reasoning: resolveReasoning(config, providerName, model),
+                tools: resolveTools(config, providerName, model),
+              },
+              renderers,
+            );
 
-          for await (const event of sseStream) {
-            yield event;
+            for await (const event of sseStream) {
+              yield event;
+            }
+
+            const conv = await store.get(conversationId);
+
+            if (conv) {
+              await store.set(conversationId, conv);
+            }
+          } finally {
+            controller.abort();
+            if (abortControllers.get(conversationId) === controller)
+              abortControllers.delete(conversationId);
           }
-
-          const conv = await store.get(conversationId);
-
-          if (conv) {
-            await store.set(conversationId, conv);
-          }
-
-          abortControllers.delete(conversationId);
         },
       )
       .get(`${path}/history/:conversationId`, async ({ params }) => {
@@ -553,6 +577,13 @@ export const aiChat = (config: AIChatPluginConfig) => {
     // chat socket below type-checks and is simply never served.
     .use(websocket())
     .ws(path, {
+      open(ws) {
+        sockets.set(ws.id, new AbortController());
+      },
+      close(ws) {
+        sockets.get(ws.id)?.abort();
+        sockets.delete(ws.id);
+      },
       message: async (ws, raw) => {
         const msg = parseAIMessage(raw);
 

@@ -64,6 +64,7 @@ export class ToolRun {
     }
   >();
   private effects = new Map<string, string>();
+  private grants = new Map<string, string>();
   constructor(
     private tools: AIToolMap = {},
     private signal?: AbortSignal,
@@ -117,6 +118,10 @@ export class ToolRun {
       )
         throw Error("Invalid tool authorization");
       const key = canonical([a.tenant, a.account, a.businessKey]);
+      const grant = canonical([a.tenant, a.account, a.authorizationId]);
+      if (this.grants.has(grant) && this.grants.get(grant) !== key)
+        throw Error("Conflicting tool authorization");
+      this.grants.set(grant, key);
       const prior = this.effects.get(key);
       if (prior && prior !== item.fingerprint)
         throw Error("Conflicting tool business key");

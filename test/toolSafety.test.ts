@@ -191,3 +191,58 @@ test("returning during an SSE heartbeat aborts a pending upstream read", async (
   }
   expect(aborted).toBe(true);
 });
+
+for (const conflict of ["business", "grant", "denied"])
+  test(
+    "reject a " + conflict + " conflict before executing any tool",
+    async () => {
+      let handlers = 0;
+      const provider: AIProviderConfig = {
+        inputCapacity: testInputCapacity,
+        async *stream() {
+          for (const id of ["a", "b"])
+            yield { type: "tool_use", id, name: "write", input: { id } };
+          yield { type: "done" };
+        },
+      };
+      const job = generateAIWithTools({
+        messages: [],
+        model: "fixture",
+        provider,
+        tools: {
+          write: {
+            execution: "side-effect",
+            description: "submit",
+            input: {},
+            async authorize({ callId }) {
+              if (callId === "b" && conflict === "denied")
+                throw Error("PRIVATE");
+              return {
+                tenant: "t",
+                account: "a",
+                businessKey: conflict === "business" ? "same" : callId,
+                authorizationId: conflict === "grant" ? "same" : callId,
+                expiresAt: Date.now() + 10000,
+              };
+            },
+            ledger: {
+              durable: true,
+              async execute(_, run) {
+                return run("key");
+              },
+            },
+            handler() {
+              handlers++;
+              return "ok";
+            },
+          },
+        },
+      });
+      await expect(job).rejects.toThrow(
+        conflict === "denied"
+          ? "Tool authorization denied"
+          : "Conflicting tool",
+      );
+      expect(handlers).toBe(0);
+    },
+  );

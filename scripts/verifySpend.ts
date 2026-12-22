@@ -12,6 +12,7 @@ import {
   configureProviderResilience,
   ProviderError,
   streamWithAIContext,
+  streamWithProviderFallback,
   replicate,
   remoteImageProvider,
   replicateImages,
@@ -162,6 +163,31 @@ assert.equal(
   ).rows.length,
   1,
 );
+const attempts = [];
+await assert.rejects(
+  run(
+    async () => {
+      throw Error("unknown");
+    },
+    () =>
+      drain(
+        streamWithProviderFallback({
+          models: ["first", "second"],
+          async *stream(model) {
+            assert(currentSpendPermit());
+            attempts.push(model);
+            throw new ProviderError({
+              provider: "fixture",
+              message: "timeout",
+              retryable: true,
+            });
+          },
+        }),
+      ),
+  ),
+  /review/,
+);
+assert.deepEqual(attempts, ["first"]);
 await db.close();
 console.log(
   "Installed spend policy, confirmed retry, lost reply, tool cap and media admission passed",
