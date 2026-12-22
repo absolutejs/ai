@@ -145,8 +145,6 @@ describe("createOAuth2ClientCredentialsTokenSource", () => {
         { preconnect: fetch.preconnect },
       ) as typeof fetch,
     });
-    await expect(source()).rejects.toThrow(
-      /invalid_client.*client secret is expired/,
-    );
+    await expect(source()).rejects.toThrow(/HTTP 401/);
   });
 });

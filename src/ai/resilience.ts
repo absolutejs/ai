@@ -1,3 +1,4 @@
+import { capacity, markCapacity } from "./spend";
 import { SpendBlocked } from "@absolutejs/billing/spend";
 import { delegates, dispatch } from "./spend";
 import { isProviderError } from "./errors/providerError";
@@ -411,43 +412,51 @@ export const withResilience = (
     }
   };
 
-  return delegates({
-    ...provider,
-    ...(provider.inputCapacity
-      ? {
-          inputCapacity: {
-            ...provider.inputCapacity,
-            getLimits: (params) =>
-              inspectAvailable(() => provider.inputCapacity!.getLimits(params)),
-            countTokens: (params) =>
-              inspectAvailable(() =>
-                provider.inputCapacity!.countTokens(params),
-              ),
-          },
+  return markCapacity(
+    delegates({
+      ...provider,
+      ...(provider.inputCapacity
+        ? {
+            inputCapacity: {
+              ...provider.inputCapacity,
+              getLimits: (params) =>
+                inspectAvailable(() =>
+                  capacity(provider, params, "getLimits", () =>
+                    provider.inputCapacity!.getLimits(params),
+                  ),
+                ),
+              countTokens: (params) =>
+                inspectAvailable(() =>
+                  capacity(provider, params, "countTokens", () =>
+                    provider.inputCapacity!.countTokens(params),
+                  ),
+                ),
+            },
+          }
+        : {}),
+      stream: async function* (params: AIProviderStreamParams) {
+        // Fail fast while the breaker is open — don't count this as a new failure
+        // (no request was made); nextProbeAt already governs the cooldown.
+        if (billingFailure && (Date.now() < billingRetryAt || billingProbe)) {
+          const failure = billingFailure;
+          throw new ProviderError({
+            provider: providerName,
+            message: "Provider billing is unavailable",
+            type: failure.type,
+            status: failure.status,
+            metadata: failure.metadata,
+            retryable: false,
+            notSent: true,
+          });
         }
-      : {}),
-    stream: async function* (params: AIProviderStreamParams) {
-      // Fail fast while the breaker is open — don't count this as a new failure
-      // (no request was made); nextProbeAt already governs the cooldown.
-      if (billingFailure && (Date.now() < billingRetryAt || billingProbe)) {
-        const failure = billingFailure;
-        throw new ProviderError({
-          provider: providerName,
-          message: "Provider billing is unavailable",
-          type: failure.type,
-          status: failure.status,
-          metadata: failure.metadata,
-          retryable: false,
-          notSent: true,
-        });
-      }
-      const tripped = circuitOpen(providerName);
-      if (tripped) {
-        throw tripped;
-      }
+        const tripped = circuitOpen(providerName);
+        if (tripped) {
+          throw tripped;
+        }
 
-      if (billingFailure) billingProbe = true;
-      yield* attempt(params, 0);
-    },
-  });
+        if (billingFailure) billingProbe = true;
+        yield* attempt(params, 0);
+      },
+    }),
+  );
 };

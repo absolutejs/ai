@@ -1,3 +1,4 @@
+import { providerText, providerReader } from "../providerBody";
 import type {
   AIChunk,
   AIDoneChunk,
@@ -23,8 +24,6 @@ type OllamaMessage = {
 
 const DEFAULT_BASE_URL = "http://localhost:11434";
 const ZERO_TOKENS = 0;
-
-const DONE_CHUNK: AIChunk = { type: "done" };
 
 const mapToolDefinitions = (tools: AIProviderToolDefinition[]) =>
   tools.map((tool) => ({
@@ -254,7 +253,7 @@ const processBufferedLines = (lines: string[]) =>
   lines.flatMap<AIChunk>(processLine);
 
 const readStreamChunks = async (
-  reader: ReadableStreamDefaultReader<Uint8Array>,
+  reader: ReturnType<typeof providerReader>,
   decoder: TextDecoder,
   buffer: string,
   signal?: AbortSignal,
@@ -293,7 +292,7 @@ const parseNDJSONStream = async function* (
   body: ReadableStream<Uint8Array>,
   signal?: AbortSignal,
 ) {
-  const reader = body.getReader();
+  const reader = providerReader(body, signal);
 
   try {
     yield* parseNDJSONStreamInner(reader, signal);
@@ -303,10 +302,10 @@ const parseNDJSONStream = async function* (
 };
 
 const parseNDJSONStreamInner = async function* (
-  reader: ReadableStreamDefaultReader<Uint8Array>,
+  reader: ReturnType<typeof providerReader>,
   signal?: AbortSignal,
 ) {
-  const decoder = new TextDecoder();
+  const decoder = new TextDecoder("utf8", { fatal: true });
   let buffer = "";
   let done = false;
 
@@ -316,10 +315,18 @@ const parseNDJSONStreamInner = async function* (
     buffer = result.currentBuffer;
     done = result.finished;
 
-    yield* result.allChunks;
+    for (const chunk of result.allChunks) {
+      yield chunk;
+      if (chunk.type === "done") return;
+    }
   }
 
-  yield DONE_CHUNK;
+  signal?.throwIfAborted();
+  for (const chunk of processLine(buffer)) {
+    yield chunk;
+    if (chunk.type === "done") return;
+  }
+  throw Error("Incomplete provider stream");
 };
 
 const fetchAndStream = async function* (
@@ -337,8 +344,8 @@ const fetchAndStream = async function* (
   });
 
   if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Ollama API error ${response.status}: ${errorText}`);
+    await providerText(response);
+    throw new Error(`Ollama API error ${response.status}`);
   }
 
   if (!response.body) {

@@ -1,3 +1,4 @@
+import { ToolRun } from "./toolRun";
 import { toolOutputText, toolResultBlock } from "./toolOutput";
 import { streamWithAIContext } from "./contextPolicy";
 import type {
@@ -120,26 +121,6 @@ type TurnOutcome = {
   usage?: AIUsage;
 };
 
-const executeToolHandler = async (
-  tools: AIToolMap,
-  call: GenerateAIToolCall,
-) => {
-  const definition = tools[call.name];
-  if (!definition) {
-    return { ok: false, output: `Error: unknown tool "${call.name}"` };
-  }
-  try {
-    const output: AIToolOutput = await definition.handler(call.input);
-
-    return { ok: true, output };
-  } catch (err) {
-    return {
-      ok: false,
-      output: `Error: ${err instanceof Error ? err.message : String(err)}`,
-    };
-  }
-};
-
 /**
  * Agentic STREAMING generation: text/thinking deltas are yielded live while the
  * model may call the provided handler tools mid-answer — the loop runs them,
@@ -164,6 +145,7 @@ export const streamAIWithTools = async function* (
     tools,
     ...base
   } = options;
+  const runner = new ToolRun(tools, base.signal);
   const providerTools = toProviderTools(tools);
   const allToolCalls: GenerateAIToolCall[] = [];
   const executedKeys = new Set<string>();
@@ -311,6 +293,7 @@ export const streamAIWithTools = async function* (
     // Stop when the model answered without tools, the caller aborted, or every
     // requested call is an exact repeat of one already executed (a stuck model
     // would otherwise loop forever).
+    await runner.prepare(pending);
     const allRepeats =
       pending.length > 0 &&
       pending.every((call) => executedKeys.has(toolCallKey(call)));
@@ -334,7 +317,7 @@ export const streamAIWithTools = async function* (
       // Sequential on purpose: tool_start/tool_result events stay ordered for
       // live progress UIs, and a caller-side per-tool timeout bounds the cost.
       // eslint-disable-next-line no-await-in-loop
-      const { ok, output } = await executeToolHandler(tools, call);
+      const { ok, output } = await runner.execute(call);
       toolFailed ||= !ok;
       const result = toolOutputText(output);
       executedKeys.add(toolCallKey(call));

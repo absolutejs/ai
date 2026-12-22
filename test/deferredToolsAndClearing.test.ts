@@ -178,6 +178,7 @@ describe("deferred tools", () => {
         prepare_database: {
           deferLoading: true,
           description: "Set up a database",
+          execution: "read-only" as const,
           handler: (input) => {
             ran.push(input);
 
@@ -187,6 +188,7 @@ describe("deferred tools", () => {
         },
         write: {
           description: "Write a file",
+          execution: "read-only" as const,
           handler: () => "written",
           input: schema,
         },

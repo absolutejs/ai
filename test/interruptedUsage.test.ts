@@ -38,7 +38,7 @@ test("Anthropic exposes cumulative snapshots before a same-frame error without i
     (async () => {
       for await (const chunk of provider.stream(params)) chunks.push(chunk);
     })(),
-  ).rejects.toThrow("interrupted");
+  ).rejects.toThrow("Provider request failed");
   const updates = chunks.filter((chunk) => chunk.type === "usage_update");
   expect(updates.map((chunk) => chunk.usage.outputTokens)).toEqual([1, 15]);
   expect(updates.every((chunk) => chunk.final === false)).toBe(true);
@@ -55,7 +55,11 @@ test("Anthropic EOF cannot turn partial usage into a completed bill", async () =
     fetch: transport(start + delta),
   });
   const chunks: AIChunk[] = [];
-  for await (const chunk of provider.stream(params)) chunks.push(chunk);
+  await expect(
+    (async () => {
+      for await (const chunk of provider.stream(params)) chunks.push(chunk);
+    })(),
+  ).rejects.toThrow();
   expect(chunks.filter((chunk) => chunk.type === "usage_update")).toHaveLength(
     2,
   );
@@ -87,7 +91,7 @@ test("OpenAI exposes provider final usage even if the following stream event fai
     (async () => {
       for await (const chunk of provider.stream(params)) chunks.push(chunk);
     })(),
-  ).rejects.toThrow("lost stream");
+  ).rejects.toThrow("Provider request failed");
   expect(chunks[0]).toMatchObject({
     type: "usage_update",
     final: true,

@@ -34,6 +34,7 @@ test("slow host tools do not consume the next provider request's deadline", asyn
       lookup: {
         description: "Lookup",
         input: { type: "object", properties: {} },
+        execution: "read-only" as const,
         handler: async () => {
           await Bun.sleep(120);
           return "Found";

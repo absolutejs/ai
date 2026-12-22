@@ -25,11 +25,13 @@ test("a successful terminal tool stops generation and later tool side effects", 
       finish: {
         description: "finish",
         input: {},
+        execution: "read-only" as const,
         handler: () => "ready to save",
       },
       later: {
         description: "later",
         input: {},
+        execution: "read-only" as const,
         handler: () => {
           sideEffects++;
           return "done";
@@ -69,6 +71,7 @@ test("oversized tool results are detected before opening another provider reques
         read: {
           description: "read",
           input: {},
+          execution: "read-only" as const,
           handler: () => "x".repeat(3000),
         },
       },
@@ -102,6 +105,7 @@ test("an interrupted validated stream cannot execute a terminal tool", async () 
         finish: {
           description: "finish",
           input: {},
+          execution: "read-only" as const,
           handler: () => {
             handled++;
             return "saved";

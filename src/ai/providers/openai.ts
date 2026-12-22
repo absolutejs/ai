@@ -1,3 +1,4 @@
+import { providerText, providerReader } from "../providerBody";
 import { openaiSchema } from "./openaiSchema";
 import type {
   AIImageSource,
@@ -672,12 +673,12 @@ const processSSELine = function* (
   try {
     parsed = JSON.parse(data);
   } catch {
-    return;
+    throw Error("Invalid provider frame");
   }
 
   if (isRecord(parsed.error)) {
     const error = parsed.error;
-    const metadata = isRecord(error.metadata) ? error.metadata : undefined;
+    const metadata = isRecord(error.metadata) ? error.metadata : {};
     const status = typeof error.code === "number" ? error.code : null;
     const type =
       metadata && typeof metadata.error_type === "string"
@@ -730,7 +731,7 @@ const processSSELine = function* (
 
   if (isRecord(firstChoice.error)) {
     const error = firstChoice.error;
-    const metadata = isRecord(error.metadata) ? error.metadata : undefined;
+    const metadata = isRecord(error.metadata) ? error.metadata : {};
     const status = typeof error.code === "number" ? error.code : null;
     throw new ProviderError({
       message:
@@ -825,7 +826,7 @@ const processStreamValue = (
 };
 
 const drainReader = async function* (
-  reader: ReadableStreamDefaultReader<Uint8Array>,
+  reader: ReturnType<typeof providerReader>,
   decoder: TextDecoder,
   state: StreamState,
   signal?: AbortSignal,
@@ -838,6 +839,8 @@ const drainReader = async function* (
   ) {
     /* eslint-enable no-await-in-loop */
     const lines = processStreamValue(result.value, decoder, state);
+    const end = lines.findIndex((line) => line.trim() === "data: [DONE]");
+    if (end >= 0) lines.length = end + 1;
     yield* processSSELines(
       lines,
       state.pendingToolCalls,
@@ -845,7 +848,12 @@ const drainReader = async function* (
       state.metadataRef,
       state.providerName,
     );
+    if (end >= 0) return;
   }
+  signal?.throwIfAborted();
+  if (state.buffer.trim() !== "data: [DONE]")
+    throw Error("Incomplete provider stream");
+  yield* flushPendingToolCalls(state.pendingToolCalls);
 };
 
 const parseSSEStream = async function* (
@@ -854,8 +862,8 @@ const parseSSEStream = async function* (
   providerName = "openai",
   signal?: AbortSignal,
 ) {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
+  const reader = providerReader(body, signal);
+  const decoder = new TextDecoder("utf8", { fatal: true });
   const state: StreamState = {
     buffer: "",
     metadataRef: { current: initialMetadata },
@@ -899,7 +907,7 @@ const fetchOpenAIStream = async function* (
   });
 
   if (!response.ok) {
-    const errorText = await response.text();
+    const errorText = await providerText(response);
     throw ProviderError.fromResponse(providerName, response.status, errorText);
   }
 

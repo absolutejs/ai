@@ -73,6 +73,7 @@ describe("streamAIWithTools", () => {
         tools: {
           echo: {
             description: "echo",
+            execution: "read-only" as const,
             handler: () => "echoed",
             input: { type: "object" },
           },
@@ -115,6 +116,7 @@ describe("streamAIWithTools", () => {
         tools: {
           lookup: {
             description: "look a thing up",
+            execution: "read-only" as const,
             handler: (input) => {
               seen.push(input);
 
@@ -183,6 +185,7 @@ describe("streamAIWithTools", () => {
         tools: {
           boom: {
             description: "always throws",
+            execution: "read-only" as const,
             handler: () => {
               throw new Error("kaput");
             },
@@ -197,10 +200,10 @@ describe("streamAIWithTools", () => {
     expect(results).toHaveLength(2);
     if (results[0]?.type !== "tool_result") throw new Error("missing");
     expect(results[0].ok).toBe(false);
-    expect(results[0].result).toContain("kaput");
+    expect(results[0].result).not.toContain("kaput");
     if (results[1]?.type !== "tool_result") throw new Error("missing");
     expect(results[1].ok).toBe(false);
-    expect(results[1].result).toContain('unknown tool "missing"');
+    expect(results[1].result).toContain("unknown tool");
   });
 
   test("breaks the loop when the model repeats an identical call", async () => {
@@ -219,6 +222,7 @@ describe("streamAIWithTools", () => {
         tools: {
           lookup: {
             description: "look up",
+            execution: "read-only" as const,
             handler: () => {
               handlerRuns += 1;
 
@@ -260,6 +264,7 @@ describe("streamAIWithTools", () => {
         tools: {
           step: {
             description: "one step",
+            execution: "read-only" as const,
             handler: () => {
               handlerRuns += 1;
 
@@ -300,6 +305,7 @@ describe("streamAIWithTools", () => {
         tools: {
           lookup: {
             description: "look up",
+            execution: "read-only" as const,
             handler: () => "found",
             input: { type: "object" },
           },
@@ -386,6 +392,7 @@ for (const fail of [false, true]) {
           render_choice: {
             description: "Question",
             input: { type: "object" },
+            execution: "read-only" as const,
             handler: () => {
               executed.push("card");
               return "ready";
@@ -394,6 +401,7 @@ for (const fail of [false, true]) {
           save_profile: {
             description: "Save",
             input: { type: "object" },
+            execution: "read-only" as const,
             handler: () => {
               executed.push("save");
               if (fail) throw new Error("Save failed");

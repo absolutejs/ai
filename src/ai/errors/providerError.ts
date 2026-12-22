@@ -71,6 +71,42 @@ export type ProviderErrorInit = {
   metadata?: Record<string, unknown>;
 };
 
+export class LocalProviderValidationError extends Error {}
+const codes = new Set([
+  ...BILLING_ERROR_TYPES,
+  "prediction_failed",
+  "rate_limit_exceeded",
+  "context_length_exceeded",
+  "invalid_request_error",
+  "moderation_blocked",
+  "provider_unavailable",
+  "provider_overloaded",
+  "server_error",
+  "overloaded_error",
+  "authentication_error",
+  "invalid_api_key",
+  "bad_request",
+  "response.failed",
+  "response.incomplete",
+  "response.error",
+  "error",
+  "content_filter",
+  "insufficient_balance",
+  "rate_limit_error",
+  "api_error",
+  "server",
+  "capacity_exhausted",
+  "temporarily_unavailable",
+]);
+function publicMetadata(m: Record<string, unknown>) {
+  const safe: Record<string, unknown> = {};
+  for (const key of ["code", "type", "error_type"])
+    if (typeof m[key] === "string" && codes.has(m[key])) safe[key] = m[key];
+  const a = m.availability as Record<string, unknown> | undefined;
+  if (a && typeof a.code === "string" && codes.has(a.code))
+    safe.availability = { code: a.code, retryable: a.retryable === true };
+  return safe;
+}
 export class ProviderError extends Error {
   readonly provider: string;
   /** HTTP status when the failure carried one; null for connection errors. */
@@ -109,7 +145,25 @@ export class ProviderError extends Error {
         ));
     this.notSent = init.notSent === true;
     this.retryable = !this.billingUnavailable && init.retryable;
-    this.metadata = init.metadata;
+    if (init.metadata) {
+      if (this.type && !codes.has(this.type)) this.type = null;
+      this.message =
+        "Provider request failed" +
+        (this.status ? " (" + this.status + ")" : "");
+      this.metadata = publicMetadata(init.metadata);
+      const msg = String(init.metadata.message ?? "");
+      if (/^prompt is too long: \d+ tokens > \d+ maximum$/u.test(msg))
+        this.metadata.message = msg;
+      if (/tool_choice[\s\S]*not supported/i.test(msg))
+        this.message = "tool_choice not supported";
+      if (
+        init.provider === "openai" &&
+        /multipart|content[- ]type|form-data/i.test(msg)
+      )
+        this.message = "Unsupported multipart content type";
+      if (this.type === "prediction_failed")
+        this.message = "Replicate prediction failed: Provider failure";
+    }
     this.statusPageUrl = providerStatusPage(init.provider);
   }
 
@@ -127,11 +181,11 @@ export class ProviderError extends Error {
       if (details && typeof details === "object" && !Array.isArray(details))
         metadata = details;
     } catch {
-      /* Non-JSON error bodies retain their original message. */
+      /* Discard unstructured response bodies. */
     }
     return new ProviderError({
       metadata,
-      message: `${capitalize(provider)} API error ${status}: ${body}`,
+      message: `Provider request failed (${status})`,
       provider,
       retryable: RETRYABLE_STATUSES.has(status),
       status,
@@ -172,8 +226,10 @@ export class ProviderError extends Error {
         CONNECTION_ERROR_PATTERNS.some((pattern) => lower.includes(pattern)));
 
     return new ProviderError({
-      cause: err,
-      message: rawMessage || `${capitalize(provider)} request failed`,
+      message:
+        err instanceof LocalProviderValidationError
+          ? err.message
+          : "Provider request failed",
       provider,
       retryable,
       status,

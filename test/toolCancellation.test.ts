@@ -42,6 +42,7 @@ test("completed-turn observer can stop without dispatching tools or another prov
         lookup: {
           description: "Lookup",
           input: { type: "object" },
+          execution: "read-only" as const,
           handler: () => {
             toolCalls += 1;
             return "Found";
@@ -70,6 +71,7 @@ for (const maxTurns of [1, 3]) {
           lookup: {
             description: "Lookup",
             input: { type: "object" },
+            execution: "read-only" as const,
             handler: () => {
               stop.abort(new Error("Tools complete"));
               return "Found";
@@ -110,6 +112,7 @@ test("streaming cancellation after tools prevents forced final synthesis", async
         lookup: {
           description: "Lookup",
           input: { type: "object" },
+          execution: "read-only" as const,
           handler: () => {
             stop.abort(new Error("Tools complete"));
             return "Found";

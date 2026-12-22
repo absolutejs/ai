@@ -7,6 +7,31 @@
 				{
 					"kind": "breaking",
 					"migration": {
+						"instruction": "Classify every tool and migrate side effects to a scoped ledger and protected results. See README for reviewed recovery.",
+						"manual": true
+					},
+					"summary": "Require classified tools, durable write grants and completed bounded provider streams",
+					"symbols": [
+						"AIToolDefinition",
+						"generateAIWithTools",
+						"streamAIWithTools",
+						"streamAI",
+						"streamAIToSSE",
+						"codeModeTool",
+						"CodeModeHostTool",
+						"createPostgresToolLedger",
+						"hardenUntrustedTool"
+					]
+				}
+			],
+			"date": "2026-12-22",
+			"version": "0.15.0"
+		},
+		{
+			"changes": [
+				{
+					"kind": "breaking",
+					"migration": {
 						"instruction": "Use inline inputs, track prediction IDs and recover outputs separately. Use Gateway workers for durable paid jobs.",
 						"manual": true
 					},

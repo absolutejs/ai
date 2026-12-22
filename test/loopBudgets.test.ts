@@ -324,6 +324,7 @@ describe("Fix 2: onTurn observability", () => {
         tools: {
           probe: {
             description: "probe",
+            execution: "read-only" as const,
             handler: () => "probed",
             input: { type: "object" },
           },
@@ -410,6 +411,7 @@ describe("Fix 3: spend & wall-clock ceilings", () => {
       tools: {
         probe: {
           description: "probe",
+          execution: "read-only" as const,
           handler: () => "ok",
           input: { type: "object" },
         },
@@ -525,6 +527,7 @@ describe("Fix 4: tool-result size guard", () => {
   const tools = {
     big: {
       description: "returns a big blob",
+      execution: "read-only" as const,
       handler: () => bigBlob,
       input: { type: "object" },
     },
@@ -600,6 +603,7 @@ test("SSE can reread a file after a mutation instead of silently completing", as
         {
           description: name,
           input: { type: "object" },
+          execution: "read-only" as const,
           handler: () => {
             executed.push(name);
             return "ok";
@@ -630,6 +634,7 @@ test("repeated SSE calls remain bounded by maxTurns and emit stopped", async () 
       check: {
         description: "check",
         input: { type: "object" },
+        execution: "read-only" as const,
         handler: () => {
           calls++;
           return "pending";

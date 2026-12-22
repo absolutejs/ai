@@ -4,6 +4,34 @@ Standalone AI runtime and provider package extracted from AbsoluteJS.
 
 This package currently focuses on generic AI/chat/provider functionality.
 RAG remains a separate package.
+## Migrating to 0.15
+
+Classify every tool, including code-mode bridges. Use `execution: "read-only"` only when repeated reads are safe. The untrusted wrapper and code-mode bridges only accept reads. Rebuild mutating bridges as top-level tools. Never let a model choose the classification or supply a grant.
+
+For writes, install `AI_TOOL_SCHEMA_SQL` on PostgreSQL before enabling traffic. Keep the tables and review records across restarts. Bind one ledger to the authenticated tenant and account. Supply a Reliability transaction runner and protected, durable object storage implementing `save(key, output)` and `load(key)` with exact JSON round trips, access control and encryption. Results have an 8 MiB JSON limit.
+
+```ts
+const ledger = createPostgresToolLedger({ runner, tenant, account, results })
+const tools = {
+  submit: {
+    execution: "side-effect" as const,
+    description: "Submit the approved order",
+    input: orderSchema,
+    ledger,
+    authorize: async ({ name, input, signal }) =>
+      approvals.requireExact({ tenant, account, name, input, signal }),
+    handler: async (input, context) =>
+      orders.submit(input, context.idempotencyKey, context.signal)
+  }
+} satisfies AIToolMap
+```
+
+The host validates identity and the exact operation in a pure authorization check. Return tenant, account, a stable businessKey, a one-time authorizationId and expiresAt in Unix milliseconds. Reuse the business key across turns and restarts. Include a semantic version when changing handler meaning. Forward the ledger's stable idempotency key downstream. Paid tools still require separate Billing admission.
+
+Use ledger.pending() to inspect uncertain operations. Fence the original worker and verify the external outcome before ledger.resolve(). Supply businessKey, reviewId, actor, reason and evidence. Use decision "confirm" with the verified result, or "no-effect" with a **fresh** grant on the next attempt. Never switch keys to bypass review. Keep business keys and review notes free of secrets. Protect and reconcile orphaned result objects before deletion. Alternative AIToolLedger implementations must enforce the same durable claims, grant consumption, output integrity and audited recovery.
+
+The four tool loops reject conflicting batches, reuse completed calls and require a completed provider turn. Custom providers must emit done only after verified completion and honor AbortSignal. Stream limits are 16 MiB total, 4 MiB per line and 65,536 newline records. Handle sanitized failures and cancellation without retrying ambiguous work.
+
 
 ## Validated UI cards
 

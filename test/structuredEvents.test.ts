@@ -139,6 +139,7 @@ describe("structuredEvents: terminal events are distinct + JSON", () => {
       tools: {
         probe: {
           description: "probe",
+          execution: "read-only" as const,
           handler: () => "ok",
           input: { type: "object" },
         },
@@ -163,7 +164,7 @@ describe("structuredEvents: terminal events are distinct + JSON", () => {
     const events = await collect(throwing);
     const err = events.find((e) => e.event === "error");
     expect(err).toBeDefined();
-    expect(JSON.parse(err!.data).message).toBe("boom");
+    expect(JSON.parse(err!.data).message).toBe("AI request failed");
     expect(events.some((e) => e.event === "complete")).toBe(false);
   });
 });
@@ -236,6 +237,7 @@ describe("structuredEvents: delta events carry JSON payloads", () => {
       tools: {
         probe: {
           description: "probe",
+          execution: "read-only" as const,
           handler: () => "probed-result",
           input: { type: "object" },
         },
@@ -376,6 +378,7 @@ describe("structuredEvents: a tool call still being written", () => {
       tools: {
         probe: {
           description: "probe",
+          execution: "read-only" as const,
           handler: () => "ok",
           input: { type: "object" },
         },

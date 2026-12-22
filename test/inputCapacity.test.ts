@@ -310,7 +310,7 @@ test("capacity diagnostics bound provider details and omit unstructured response
       ),
     ),
   ).rejects.toMatchObject({
-    message: `Model capacity request failed (429). ${"x".repeat(1000)}`,
+    message: "Model capacity request failed (429).",
     providerStatus: 429,
     requestId: "request-rate",
   });

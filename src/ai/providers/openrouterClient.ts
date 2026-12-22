@@ -1,3 +1,4 @@
+import { providerText, providerJson, providerReader } from "../providerBody";
 import { spendCall } from "@absolutejs/billing/spend";
 import { ProviderError } from "../errors/providerError";
 
@@ -665,8 +666,8 @@ const parseImageSSE = async function* (
   response: Response,
 ): AsyncGenerator<OpenRouterImageStreamEvent> {
   if (!response.body) throw new Error("OpenRouter image stream has no body");
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
+  const reader = providerReader(response.body);
+  const decoder = new TextDecoder("utf8", { fatal: true });
   let buffer = "";
   try {
     for (;;) {
@@ -756,9 +757,9 @@ export const exchangeOpenRouterAuthCode = async (
     throw ProviderError.fromResponse(
       "openrouter",
       response.status,
-      await response.text(),
+      await providerText(response),
     );
-  return response.json() as Promise<OpenRouterAuthCodeExchangeResponse>;
+  return providerJson(response) as Promise<OpenRouterAuthCodeExchangeResponse>;
 };
 
 export const createOpenRouterKeyLinks = async (
@@ -898,7 +899,7 @@ export const createOpenRouterClient = (config: OpenRouterClientConfig) => {
           throw ProviderError.fromResponse(
             "openrouter",
             response.status,
-            await response.text(),
+            await providerText(response),
           );
         }
         return response;
@@ -914,13 +915,13 @@ export const createOpenRouterClient = (config: OpenRouterClientConfig) => {
   const request = async <T>(
     path: string,
     options: OpenRouterHttpRequestOptions = {},
-  ): Promise<T> => (await requestRaw(path, options)).json() as Promise<T>;
+  ): Promise<T> => providerJson(await requestRaw(path, options)) as Promise<T>;
 
   const requestBatch = async <T>(
     path: string,
     options: OpenRouterHttpRequestOptions = {},
   ): Promise<T> =>
-    (await requestRawAt(batchBaseUrl, path, options)).json() as Promise<T>;
+    providerJson(await requestRawAt(batchBaseUrl, path, options)) as Promise<T>;
 
   const getBatch = (id: string) =>
     requestBatch<OpenRouterBatch>(`/batches/${encodeURIComponent(id)}`);

@@ -1,3 +1,4 @@
+import { providerJson } from "../providerBody";
 type FetchLike = (
   input: RequestInfo | URL,
   init?: RequestInit | BunFetchRequestInit,
@@ -34,14 +35,6 @@ type TokenResponse = {
 type CachedToken = {
   accessToken: string;
   expiresAtMs: number;
-};
-
-const readOAuth2ErrorDetail = async (response: Response): Promise<string> => {
-  const text = await response
-    .clone()
-    .text()
-    .catch(() => "");
-  return text.trim();
 };
 
 /**
@@ -87,14 +80,16 @@ export const createOAuth2ClientCredentialsTokenSource = (
       body,
       headers,
       method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(15000),
     });
     if (!response.ok) {
-      const detail = await readOAuth2ErrorDetail(response);
+      void response.body?.cancel().catch(() => {});
       throw new Error(
-        `OAuth2 client-credentials request failed: HTTP ${response.status}${detail ? `: ${detail}` : ""}`,
+        `OAuth2 client-credentials request failed: HTTP ${response.status}`,
       );
     }
-    const payload = (await response.json()) as TokenResponse;
+    const payload = (await providerJson(response)) as TokenResponse;
     if (!payload.access_token) {
       throw new Error(
         "OAuth2 client-credentials response did not include access_token",

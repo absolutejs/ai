@@ -1,3 +1,4 @@
+import { providerText, providerReader } from "../providerBody";
 import { openaiSchema, isStrictCompatible } from "./openaiSchema";
 import type {
   AIProviderConfig,
@@ -778,7 +779,7 @@ const processSSELines = function* (lines: string[], state: StreamState) {
 };
 
 const drainReader = async function* (
-  reader: ReadableStreamDefaultReader<Uint8Array>,
+  reader: ReturnType<typeof providerReader>,
   decoder: TextDecoder,
   state: StreamState,
   signal?: AbortSignal,
@@ -808,8 +809,8 @@ const parseSSEStream = async function* (
   providerName: string,
   signal?: AbortSignal,
 ) {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
+  const reader = providerReader(body, signal);
+  const decoder = new TextDecoder("utf8", { fatal: true });
   const state: StreamState = {
     buffer: "",
     currentEvent: "",
@@ -819,8 +820,16 @@ const parseSSEStream = async function* (
   };
 
   try {
-    yield* drainReader(reader, decoder, state, signal);
-    yield* flushSSEBuffer(state);
+    for await (const chunk of drainReader(reader, decoder, state, signal)) {
+      yield chunk;
+      if (chunk.type === "done") return;
+    }
+    for (const chunk of flushSSEBuffer(state)) {
+      yield chunk;
+      if (chunk.type === "done") return;
+    }
+    signal?.throwIfAborted();
+    throw Error("Incomplete provider stream");
   } finally {
     reader.releaseLock();
   }
@@ -849,7 +858,7 @@ const fetchResponsesStream = async function* (
   });
 
   if (!response.ok) {
-    const errorText = await response.text();
+    const errorText = await providerText(response);
     throw ProviderError.fromResponse(providerName, response.status, errorText);
   }
 

@@ -28,6 +28,7 @@ const SHOT: AIImageSource = {
 const tools: AIToolMap = {
   screenshot: {
     description: "Look at the page",
+    execution: "read-only" as const,
     handler: () => ({ images: [SHOT], text: "The page at 1280px." }),
     input: { type: "object" },
   },
@@ -299,6 +300,7 @@ describe("compact model projections", () => {
   const projected: AIToolMap = {
     screenshot: {
       ...tools.screenshot!,
+      execution: "read-only" as const,
       handler: () => ({ text: full, modelText, images: [SHOT] }),
     },
   };

@@ -1,3 +1,4 @@
+import { markCapacity } from "../spend";
 import { delegates } from "../spend";
 import type {
   AIChunk,
@@ -15,7 +16,7 @@ export const instrumentAIProvider = (
   provider: AIProviderConfig,
   providerName?: string,
 ): AIProviderConfig => {
-  const resilient = withResilience(provider, providerName);
+  const resilient = withResilience(markCapacity(provider), providerName);
 
   return delegates({
     ...resilient,

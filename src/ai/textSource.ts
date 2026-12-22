@@ -130,6 +130,7 @@ export const createAITextSource = (messages: readonly AIProviderMessage[]) => {
         required: ["query"],
         additionalProperties: false,
       },
+      execution: "read-only",
       handler: (input) => {
         const value = record(input);
         if (typeof value.query !== "string") return "Provide a text query.";
@@ -156,6 +157,7 @@ export const createAITextSource = (messages: readonly AIProviderMessage[]) => {
         required: ["sourceId", "start"],
         additionalProperties: false,
       },
+      execution: "read-only",
       handler: (input) => {
         const value = record(input);
         if (

@@ -1,3 +1,4 @@
+import { LocalProviderValidationError } from "../errors/providerError";
 import { delegates } from "../spend";
 import type {
   AIProviderConfig,
@@ -363,7 +364,9 @@ const assertNonEmptyPolicy = (
   value: readonly string[] | undefined,
 ) => {
   if (value && value.length === 0) {
-    throw new Error(`openrouter() ${label} must not be empty`);
+    throw new LocalProviderValidationError(
+      `openrouter() ${label} must not be empty`,
+    );
   }
 };
 
@@ -375,7 +378,9 @@ const assertRoutingPolicy = (config: OpenRouterConfig) => {
     config.appCategories &&
     config.appCategories.length > MAX_APP_CATEGORIES
   ) {
-    throw new Error("openrouter() appCategories supports at most 2 entries");
+    throw new LocalProviderValidationError(
+      "openrouter() appCategories supports at most 2 entries",
+    );
   }
   if (!config.allowedProviders) return;
   const selected = [
@@ -389,7 +394,7 @@ const assertRoutingPolicy = (config: OpenRouterConfig) => {
       ),
   );
   if (denied) {
-    throw new Error(
+    throw new LocalProviderValidationError(
       `openrouter() provider "${denied}" is outside allowedProviders`,
     );
   }
@@ -440,7 +445,9 @@ const requestOptionsFor = (
 ) => {
   const supplied = params.providerOptions?.openrouter;
   if (supplied !== undefined && (typeof supplied !== "object" || !supplied)) {
-    throw new Error("providerOptions.openrouter must be an object");
+    throw new LocalProviderValidationError(
+      "providerOptions.openrouter must be an object",
+    );
   }
 
   return {
@@ -501,7 +508,9 @@ const assertAllowedPreset = (
 ) => {
   if (!preset) return;
   if (allowedPresets?.includes(preset)) return;
-  throw new Error(`OpenRouter preset "${preset}" is not allowed`);
+  throw new LocalProviderValidationError(
+    `OpenRouter preset "${preset}" is not allowed`,
+  );
 };
 
 const assertIndirectModels = (
@@ -541,7 +550,7 @@ const assertIntegerRange = (
     value < minimum ||
     (maximum !== undefined && value > maximum)
   )
-    throw new Error(
+    throw new LocalProviderValidationError(
       `OpenRouter ${label} must be an integer from ${minimum}${maximum === undefined ? " or greater" : ` to ${maximum}`}`,
     );
 };
@@ -551,7 +560,7 @@ const assertPluginOptions = (
 ) => {
   for (const plugin of plugins ?? []) {
     if (plugin.id === "response-healing")
-      throw new Error(
+      throw new LocalProviderValidationError(
         "OpenRouter response-healing requires a non-streaming request; use createOpenRouterClient().chat()",
       );
     if (plugin.id === "fusion") {
@@ -560,7 +569,7 @@ const assertPluginOptions = (
         fusion.analysis_models &&
         (fusion.analysis_models.length < 1 || fusion.analysis_models.length > 8)
       )
-        throw new Error(
+        throw new LocalProviderValidationError(
           "OpenRouter Fusion analysis_models must contain 1-8 models",
         );
       assertIntegerRange("Fusion max_tool_calls", fusion.max_tool_calls, 1, 16);
@@ -580,7 +589,7 @@ const assertPluginOptions = (
           web.engine === "parallel" ||
           web.engine === "perplexity")
       )
-        throw new Error(
+        throw new LocalProviderValidationError(
           `OpenRouter ${web.engine} web plugin cannot combine include_domains and exclude_domains`,
         );
     }
@@ -603,7 +612,7 @@ const assertServerToolOptions = (
         parameters?.engine === "perplexity" &&
         (parameters.max_results ?? 0) > 20
       )
-        throw new Error(
+        throw new LocalProviderValidationError(
           "OpenRouter Perplexity web search max_results must be at most 20",
         );
       assertIntegerRange(
@@ -632,7 +641,7 @@ const assertServerToolOptions = (
         compression !== undefined &&
         (!Number.isFinite(compression) || compression < 0 || compression > 100)
       )
-        throw new Error(
+        throw new LocalProviderValidationError(
           "OpenRouter image generation output_compression must be 0-100",
         );
     }
@@ -653,7 +662,9 @@ const assertServerToolOptions = (
         temperature !== undefined &&
         (!Number.isFinite(temperature) || temperature < 0 || temperature > 2)
       )
-        throw new Error("OpenRouter subagent temperature must be 0-2");
+        throw new LocalProviderValidationError(
+          "OpenRouter subagent temperature must be 0-2",
+        );
       assertServerToolOptions(tool.parameters.tools);
     }
     if (tool.type === "openrouter:advisor") {
@@ -667,7 +678,9 @@ const assertServerToolOptions = (
         temperature !== undefined &&
         (!Number.isFinite(temperature) || temperature < 0 || temperature > 2)
       )
-        throw new Error("OpenRouter advisor temperature must be 0-2");
+        throw new LocalProviderValidationError(
+          "OpenRouter advisor temperature must be 0-2",
+        );
     }
     if (tool.type === "openrouter:fusion") {
       const analysisModels = tool.parameters?.analysis_models;
@@ -675,7 +688,7 @@ const assertServerToolOptions = (
         analysisModels &&
         (analysisModels.length < 1 || analysisModels.length > 8)
       )
-        throw new Error(
+        throw new LocalProviderValidationError(
           "OpenRouter Fusion server tool analysis_models must contain 1-8 models",
         );
       assertIntegerRange(
@@ -694,7 +707,7 @@ const assertServerToolOptions = (
         temperature !== undefined &&
         (!Number.isFinite(temperature) || temperature < 0 || temperature > 2)
       )
-        throw new Error(
+        throw new LocalProviderValidationError(
           "OpenRouter Fusion server tool temperature must be 0-2",
         );
       assertServerToolOptions(tool.parameters?.tools);
@@ -712,7 +725,7 @@ const assertServerToolOptions = (
         (environment.container_id.length < 1 ||
           environment.container_id.length > 20)
       )
-        throw new Error(
+        throw new LocalProviderValidationError(
           "OpenRouter shell container_id must contain 1-20 characters",
         );
     }
@@ -735,15 +748,23 @@ const assertRequestOptions = (
   assertAllowedPreset(options.preset, allowedPresets);
   assertRequestRoutingPolicy(options.routing, allowedProviders);
   if (options.sessionId && options.sessionId.length > 256)
-    throw new Error("OpenRouter sessionId must be at most 256 characters");
+    throw new LocalProviderValidationError(
+      "OpenRouter sessionId must be at most 256 characters",
+    );
   const ttl = options.responseCache?.ttlSeconds;
   if (ttl !== undefined && (!Number.isInteger(ttl) || ttl < 1 || ttl > 86400))
-    throw new Error("OpenRouter response-cache TTL must be 1-86400 seconds");
+    throw new LocalProviderValidationError(
+      "OpenRouter response-cache TTL must be 1-86400 seconds",
+    );
   if (options.responseCache?.clear && !options.responseCache.enabled)
-    throw new Error("OpenRouter cache clear requires response caching enabled");
+    throw new LocalProviderValidationError(
+      "OpenRouter cache clear requires response caching enabled",
+    );
   if (options.fallbackModels) {
     if (options.fallbackModels.length === 0)
-      throw new Error("OpenRouter fallbackModels must not be empty");
+      throw new LocalProviderValidationError(
+        "OpenRouter fallbackModels must not be empty",
+      );
     for (const model of options.fallbackModels)
       assertAllowedModel(model, allowedModels);
   }
@@ -757,7 +778,9 @@ const assertRequestOptions = (
       SECURITY_SENSITIVE_EXTRA_BODY_FIELDS.has(key),
     );
     if (unsafe)
-      throw new Error(`OpenRouter extraBody cannot override "${unsafe}"`);
+      throw new LocalProviderValidationError(
+        `OpenRouter extraBody cannot override "${unsafe}"`,
+      );
   }
 };
 
@@ -767,7 +790,9 @@ const assertAllowedModel = (
 ) => {
   if (!allowedModels) return;
   if (allowedModels.some((rule) => modelMatchesRule(model, rule))) return;
-  throw new Error(`OpenRouter model "${model}" is not allowed`);
+  throw new LocalProviderValidationError(
+    `OpenRouter model "${model}" is not allowed`,
+  );
 };
 
 const snapshotPolicy = (config: OpenRouterConfig) => ({
@@ -846,7 +871,9 @@ const transformOpenRouterRequest = (
   }
   if (options.messagesTools) {
     if (skin !== "messages")
-      throw new Error("OpenRouter messagesTools requires openrouterMessages()");
+      throw new LocalProviderValidationError(
+        "OpenRouter messagesTools requires openrouterMessages()",
+      );
     transformed.tools = [
       ...(Array.isArray(transformed.tools) ? transformed.tools : []),
       ...options.messagesTools,

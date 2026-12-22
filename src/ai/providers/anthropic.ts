@@ -1,3 +1,5 @@
+import { LocalProviderValidationError } from "../errors/providerError";
+import { providerText, providerReader } from "../providerBody";
 import { requestInputPreflight } from "../inputPreflight";
 import type {
   AIChunk,
@@ -184,7 +186,7 @@ const assertDomains = (domains: readonly string[] | undefined) => {
 const mapServerTool = (tool: AnthropicServerTool) => {
   const parameters = tool.parameters ?? {};
   if (parameters.allowedDomains && parameters.blockedDomains) {
-    throw new Error(
+    throw new LocalProviderValidationError(
       "Anthropic web search accepts allowedDomains or blockedDomains, not both",
     );
   }
@@ -974,8 +976,8 @@ async function* parseSSEStream(
   providerName: string,
   signal?: AbortSignal,
 ) {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
+  const reader = providerReader(body, signal);
+  const decoder = new TextDecoder("utf8", { fatal: true });
   const state: AnthropicSSEState = {
     buffer: "",
     currentToolId: "",
@@ -994,7 +996,7 @@ async function* parseSSEStream(
       signal?.throwIfAborted();
       // eslint-disable-next-line no-await-in-loop -- Pull and expose events in wire order.
       const { done, value } = await reader.read();
-      if (done) return;
+      if (done) throw Error("Incomplete provider stream");
       const events = (
         state.buffer + decoder.decode(value, { stream: true })
       ).split("\n\n");
@@ -1069,7 +1071,7 @@ const fetchAndStream = async function* (
   });
 
   if (!response.ok) {
-    const errorText = await response.text();
+    const errorText = await providerText(response);
 
     throw ProviderError.fromResponse(providerName, response.status, errorText);
   }

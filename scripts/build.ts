@@ -27,6 +27,7 @@ const serverBuild = await Bun.build({
   ],
   external: [
     "@absolutejs/billing/*",
+    "@absolutejs/reliability",
     "@absolutejs/search",
     "elysia",
     "@absolutejs/sync",

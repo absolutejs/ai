@@ -746,7 +746,6 @@ describe("openrouter", () => {
     expect((caught as ProviderError).retryable).toBe(true);
     expect((caught as ProviderError).metadata).toMatchObject({
       availability: { code: "temporarily_unavailable", retryable: true },
-      id: "resp-error",
     });
   });
 

@@ -490,10 +490,45 @@ export type AIToolResult = {
 
 export type AIToolOutput = string | AIToolResult;
 
-export type AIToolDefinition = {
+export type AIToolApproval = {
+  tenant: string;
+  account: string;
+  businessKey: string;
+  authorizationId: string;
+  expiresAt: number;
+};
+export type AIToolExecutionRequest = {
+  approval: AIToolApproval;
+  name: string;
+  fingerprint: string;
+  signal?: AbortSignal;
+};
+export type AIToolLedger = {
+  durable: true;
+  execute(
+    request: AIToolExecutionRequest,
+    run: (idempotencyKey: string) => Promise<AIToolOutput>,
+  ): Promise<AIToolOutput>;
+};
+export type AIToolDefinition = (
+  | { execution: "read-only" }
+  | {
+      execution: "side-effect";
+      authorize(request: {
+        name: string;
+        callId: string;
+        input: unknown;
+        signal?: AbortSignal;
+      }): Promise<AIToolApproval>;
+      ledger: AIToolLedger;
+    }
+) & {
   description: string;
   input: Record<string, unknown>;
-  handler: (input: unknown) => Promise<AIToolOutput> | AIToolOutput;
+  handler: (
+    input: unknown,
+    context?: { signal?: AbortSignal; idempotencyKey?: string },
+  ) => Promise<AIToolOutput> | AIToolOutput;
   annotations?: AIToolAnnotations;
   /** Keep this tool out of the prompt until the model searches for it
    *  (Anthropic tool search). It costs nothing on a request that never needs
@@ -887,7 +922,9 @@ export type StreamAIOptions = {
    *  required check that hasn't run): ending and starting a fresh request
    *  instead makes the model rebuild its context, which re-reads what this
    *  one already holds. Bound it yourself; the loop asks every time. */
-  beforeComplete?: (fullResponse: string) => Promise<string | undefined> | string | undefined;
+  beforeComplete?: (
+    fullResponse: string,
+  ) => Promise<string | undefined> | string | undefined;
   maxTokens?: number;
   maxTurns?: number;
   /** Cumulative input+output token ceiling across all turns. When reached, the

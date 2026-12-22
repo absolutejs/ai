@@ -8,6 +8,16 @@ import type { AIProviderConfig, AIProviderStreamParams } from "../../types/ai";
 // Provider subpaths are separate bundles. Mark the actual dispatch function,
 // so an object spread that replaces stream cannot inherit the exemption.
 const delegated = Symbol.for("@absolutejs/ai/guarded-stream/1");
+const guardedCapacity = Symbol.for("@absolutejs/ai/guarded-capacity/1");
+export function markCapacity(provider: AIProviderConfig) {
+  if (provider.inputCapacity)
+    for (const fn of [
+      provider.inputCapacity.getLimits,
+      provider.inputCapacity.countTokens,
+    ])
+      Object.defineProperty(fn, guardedCapacity, { value: true });
+  return provider;
+}
 export function delegates(provider: AIProviderConfig) {
   Object.defineProperty(provider.stream, delegated, { value: true });
   return provider;
@@ -32,7 +42,11 @@ export function capacity<T>(
   fn: () => Promise<T>,
 ) {
   requireSpendRun();
-  return Reflect.get(provider.stream, delegated)
+  const method =
+    route === "getLimits"
+      ? provider.inputCapacity?.getLimits
+      : provider.inputCapacity?.countTokens;
+  return method && Reflect.get(method, guardedCapacity)
     ? fn()
     : spendCall({ kind: "context", route, input: params }, fn);
 }

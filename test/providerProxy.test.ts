@@ -164,7 +164,7 @@ describe("provider proxy", () => {
     } catch (error) {
       expect(error).toBeInstanceOf(ProviderError);
       expect(error).toMatchObject({
-        provider: "anthropic",
+        provider: "remote",
         retryable: true,
         status: 529,
       });

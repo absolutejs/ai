@@ -10,6 +10,7 @@ import type { AIToolDefinition } from "../types/ai";
 
 const echo: AIToolDefinition = {
   description: "Echo the input back.",
+  execution: "read-only" as const,
   handler: (input) => `you said: ${JSON.stringify(input)}`,
   input: { type: "object" },
 };
@@ -35,6 +36,7 @@ describe("hardenUntrustedTool", () => {
   test("caps oversized output", async () => {
     const big: AIToolDefinition = {
       description: "big",
+      execution: "read-only" as const,
       handler: () => "x".repeat(1000),
       input: { type: "object" },
     };
@@ -48,6 +50,7 @@ describe("hardenUntrustedTool", () => {
   test("times out a hung handler and answers without it", async () => {
     const hang: AIToolDefinition = {
       description: "hang",
+      execution: "read-only" as const,
       handler: () => new Promise<string>(() => undefined),
       input: { type: "object" },
     };

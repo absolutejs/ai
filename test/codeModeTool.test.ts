@@ -51,6 +51,7 @@ describe("codeModeTool", () => {
       tools: {
         get_user: {
           description: "Fetch a user by id.",
+          execution: "read-only" as const,
           handler: () => null,
           tsSignature: "(id: string) => Promise<User | null>",
         },
@@ -71,11 +72,13 @@ describe("codeModeTool", () => {
       tools: {
         add: {
           description: "Add two numbers.",
+          execution: "read-only" as const,
           handler: (a: unknown, b: unknown) => (a as number) + (b as number),
           tsSignature: "(a: number, b: number) => number",
         },
         triple: {
           description: "Multiply by three.",
+          execution: "read-only" as const,
           handler: (n: unknown) => (n as number) * 3,
           tsSignature: "(n: number) => number",
         },
@@ -99,6 +102,7 @@ describe("codeModeTool", () => {
       tools: {
         slow_double: {
           description: "Double a number after a tick.",
+          execution: "read-only" as const,
           handler: async (n: unknown) => {
             await new Promise<void>((resolve) => setTimeout(resolve, 1));
             return (n as number) * 2;
@@ -119,6 +123,7 @@ describe("codeModeTool", () => {
       tools: {
         echo: {
           description: "Echo input.",
+          execution: "read-only" as const,
           handler: (x: unknown) => x,
           tsSignature: "(x: unknown) => unknown",
         },
@@ -133,11 +138,12 @@ describe("codeModeTool", () => {
     expect(run.log).toEqual(["about to call", "got hi"]);
   });
 
-  test("host tool error surfaces in toolCalls AND propagates to model", async () => {
+  test("host tool failures are sanitized in traces and model output", async () => {
     const tool = makeTool({
       tools: {
         boom: {
           description: "Always throws.",
+          execution: "read-only" as const,
           handler: () => {
             throw new Error("kaboom");
           },
@@ -147,10 +153,10 @@ describe("codeModeTool", () => {
     });
     const run = await call(tool, "return boom();");
     expect(run.ok).toBe(false);
-    expect(run.error?.message).toContain("kaboom");
+    expect(run.error?.message).toContain("Host tool failed");
     expect(run.toolCalls.length).toBe(1);
     expect(run.toolCalls[0]?.ok).toBe(false);
-    expect(run.toolCalls[0]?.error).toContain("kaboom");
+    expect(run.toolCalls[0]?.error).toContain("Host tool failed");
   });
 
   test("invalid input shape returns ok=false without spawning a sandbox", async () => {
@@ -158,6 +164,7 @@ describe("codeModeTool", () => {
       tools: {
         noop: {
           description: "No-op.",
+          execution: "read-only" as const,
           handler: () => null,
           tsSignature: "() => null",
         },
@@ -182,6 +189,7 @@ describe("codeModeTool", () => {
       tools: {
         fetch_record: {
           description: "Look up a record by id.",
+          execution: "read-only" as const,
           handler: (id: unknown) => records.get(id as string) ?? null,
           tsSignature:
             "(id: string) => Promise<{ id: string; score: number } | null>",

@@ -53,6 +53,7 @@ describe("generateAIWithTools", () => {
       tools: {
         lookup: {
           description: "lookup",
+          execution: "read-only" as const,
           handler: (input) => {
             seen.push(input);
             return "Acme evidence";

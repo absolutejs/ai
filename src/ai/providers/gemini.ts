@@ -1,3 +1,4 @@
+import { providerText, providerReader } from "../providerBody";
 import { requestInputPreflight } from "../inputPreflight";
 import { geminiThinkingConfig } from "./reasoning";
 import type {
@@ -30,6 +31,7 @@ type GeminiConfig = {
 };
 
 type StreamState = {
+  finished?: boolean;
   buffer: string;
   usage: AIUsage | undefined;
 };
@@ -334,6 +336,7 @@ const processChunk = function* (
   }
 
   const [candidate] = parsed.candidates;
+  if (candidate?.finishReason === "STOP") state.finished = true;
 
   if (!candidate || !isRecord(candidate.content)) {
     return;
@@ -364,7 +367,7 @@ const processSSELine = function* (line: string, state: StreamState) {
   try {
     parsed = JSON.parse(data);
   } catch {
-    return;
+    throw Error("Invalid provider frame");
   }
 
   yield* processChunk(parsed, state);
@@ -377,7 +380,7 @@ const processSSEBuffer = function* (lines: string[], state: StreamState) {
 };
 
 const drainReader = async function* (
-  reader: ReadableStreamDefaultReader<Uint8Array>,
+  reader: ReturnType<typeof providerReader>,
   decoder: TextDecoder,
   state: StreamState,
   signal?: AbortSignal,
@@ -401,6 +404,7 @@ const drainReader = async function* (
     yield* processSSELine(textBuffer, state);
   }
 
+  if (!state.finished) throw Error("Incomplete provider stream");
   yield { type: "done" as const, usage: state.usage };
 };
 
@@ -408,8 +412,8 @@ const parseSSEStream = async function* (
   body: ReadableStream<Uint8Array>,
   signal?: AbortSignal,
 ) {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
+  const reader = providerReader(body, signal);
+  const decoder = new TextDecoder("utf8", { fatal: true });
   const state: StreamState = {
     buffer: "",
     usage: undefined,
@@ -444,7 +448,7 @@ const fetchGeminiStream = async function* (
   });
 
   if (!response.ok) {
-    const errorText = await response.text();
+    const errorText = await providerText(response);
     throw new Error(`Gemini API error ${response.status}: ${errorText}`);
   }
 

@@ -60,6 +60,7 @@ test("a turn's streamed text goes back to the provider as one block per run", as
       tools: {
         probe: {
           description: "probe",
+          execution: "read-only" as const,
           handler: () => "ok",
           input: { type: "object" },
         },

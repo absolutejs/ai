@@ -1,3 +1,4 @@
+import { providerText, providerReader } from "./providerBody";
 import { spendStream } from "@absolutejs/billing/spend";
 import { delegates } from "./spend";
 import { dispatch } from "./spend";
@@ -93,12 +94,12 @@ const errorPayload = (error: unknown) => {
       ? error
       : ProviderError.from(error, "remote");
   return {
-    message: providerError.message,
-    provider: providerError.provider,
+    message: "Remote provider stream failed",
+    provider: "remote",
     retryable: providerError.retryable,
     notSent: providerError.notSent,
     status: providerError.status,
-    type: providerError.type,
+    type: null,
   };
 };
 
@@ -212,12 +213,13 @@ export const createProviderProxyResponse = async (
 
 const parseRemoteStream = async function* (
   response: Response,
+  signal?: AbortSignal,
 ): AsyncGenerator<AIChunk> {
   if (!response.ok) {
     throw ProviderError.fromResponse(
       "remote",
       response.status,
-      await response.text(),
+      await providerText(response),
     );
   }
   if (!response.body)
@@ -227,8 +229,9 @@ const parseRemoteStream = async function* (
       retryable: true,
     });
 
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
+  let completed = false;
+  const reader = providerReader(response.body, signal);
+  const decoder = new TextDecoder("utf8", { fatal: true });
   let buffer = "";
   try {
     for (;;) {
@@ -257,15 +260,9 @@ const parseRemoteStream = async function* (
             };
         if (event === "error") {
           throw new ProviderError({
-            notSent: "notSent" in parsed && parsed.notSent === true,
-            message:
-              "message" in parsed && typeof parsed.message === "string"
-                ? parsed.message
-                : "Remote provider stream failed",
-            provider:
-              "provider" in parsed && typeof parsed.provider === "string"
-                ? parsed.provider
-                : "remote",
+            message: "Remote provider stream failed",
+            provider: "remote",
+            metadata: {},
             retryable:
               "retryable" in parsed && typeof parsed.retryable === "boolean"
                 ? parsed.retryable
@@ -282,9 +279,13 @@ const parseRemoteStream = async function* (
                 : null,
           });
         }
-        if (event === "chunk") yield parsed as AIChunk;
+        if (event === "chunk") {
+          if (parsed.type === "done") completed = true;
+          yield parsed as AIChunk;
+          if (completed) return;
+        }
       }
-      if (done) break;
+      if (done) throw Error("Incomplete remote stream");
     }
   } finally {
     reader.releaseLock();
@@ -313,7 +314,7 @@ export const remoteProvider = (
             method: "POST",
             signal: params.signal,
           });
-          yield* parseRemoteStream(response);
+          yield* parseRemoteStream(response, params.signal);
         },
         (item) => item.type === "done",
       ),

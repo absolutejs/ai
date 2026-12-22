@@ -1,3 +1,4 @@
+import { ToolRun, validateTools } from "./toolRun";
 import { recordAITurn } from "./healthLog";
 import { toolOutputText, toolResultBlock } from "./toolOutput";
 import { streamWithAIContext } from "./contextPolicy";
@@ -152,24 +153,6 @@ const sendToolComplete = async (
     type: "tool_status",
   });
 
-const executeTool = async (
-  options: StreamAIOptions,
-  toolName: string,
-  toolInput: unknown,
-) => {
-  const toolDef = options.tools?.[toolName];
-
-  if (!toolDef) {
-    return `Error: unknown tool "${toolName}"`;
-  }
-
-  try {
-    return await toolDef.handler(toolInput);
-  } catch (err) {
-    return `Error: ${err instanceof Error ? err.message : String(err)}`;
-  }
-};
-
 const serializeToolCall = (name: string, input: unknown) =>
   `${name}:${JSON.stringify(input)}`;
 
@@ -187,6 +170,7 @@ type ThinkingAccumulator = {
 };
 
 type ToolLoopState = {
+  runner: ToolRun;
   contentBlocks: ContentBlock[];
   currentFullResponse: string;
   currentThinking: ThinkingAccumulator | null;
@@ -371,7 +355,7 @@ const processToolTurn = async (
     );
 
     // eslint-disable-next-line no-await-in-loop
-    const output = await executeTool(options, toolCall.name, toolCall.input);
+    const { output } = await state.runner.execute(toolCall);
     const result = toolOutputText(output);
 
     // eslint-disable-next-line no-await-in-loop
@@ -443,10 +427,12 @@ const consumeToolStream = async (
   signal: AbortSignal,
 ) => {
   let hitAnotherTool = false;
+  let completed = false;
 
   for await (const chunk of stream) {
     if (signal.aborted) break;
 
+    if (chunk.type === "done") completed = true;
     const isToolHit = processToolChunk(
       chunk,
       state,
@@ -462,6 +448,7 @@ const consumeToolStream = async (
     // the stream to capture usage from the done chunk
   }
 
+  if (hitAnotherTool && !completed) throw Error("Incomplete tool turn");
   return hitAnotherTool;
 };
 
@@ -502,6 +489,7 @@ const executeToolLoop = async (
   const maxTurns = options.maxTurns ?? DEFAULT_MAX_TURNS;
 
   const state: ToolLoopState = {
+    runner: new ToolRun(options.tools, signal),
     contentBlocks: initialContentBlocks,
     currentFullResponse: fullResponse,
     currentMessages: [...messages],
@@ -513,6 +501,7 @@ const executeToolLoop = async (
   };
 
   while (shouldContinueToolLoop(state, maxTurns, signal)) {
+    await state.runner.prepare(state.pendingToolCalls);
     if (areAllRepeatedToolCalls(state)) break;
 
     // eslint-disable-next-line no-await-in-loop
@@ -558,7 +547,7 @@ const sendError = async (
 ) =>
   sendMessage(socket, {
     conversationId,
-    message: err instanceof Error ? err.message : String(err),
+    message: "AI request failed",
     messageId,
     type: "error",
   });
@@ -844,6 +833,7 @@ const consumeStream = async (
   conversationId: string,
   signal: AbortSignal,
 ) => {
+  let completed = false;
   const state: ConsumeStreamState = {
     contentBlocks: [],
     currentThinking: null,
@@ -855,6 +845,7 @@ const consumeStream = async (
   for await (const chunk of stream) {
     if (signal.aborted) break;
 
+    if (chunk.type === "done") completed = true;
     await consumeStreamChunk(
       chunk,
       options,
@@ -865,6 +856,8 @@ const consumeStream = async (
     );
   }
 
+  if (state.pendingToolCalls.length && !completed)
+    throw Error("Incomplete tool turn");
   return state;
 };
 
@@ -882,6 +875,7 @@ export const streamAI = async (
     : [];
 
   try {
+    validateTools(options.tools);
     await processStream(
       socket,
       options,

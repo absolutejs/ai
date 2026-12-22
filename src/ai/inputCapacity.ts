@@ -1,3 +1,4 @@
+import { providerJson } from "./providerBody";
 import { capacity } from "./spend";
 import { ProviderError, isProviderError } from "./errors/providerError";
 import type { AIProviderConfig, AIProviderStreamParams } from "../../types/ai";
@@ -151,7 +152,9 @@ export const capacityJson = async (
   if (!response.ok) {
     // Retain the provider's reason (billing/auth/rate limit), not the request
     // payload or headers. Callers need this to distinguish actionable failures.
-    const payload: unknown = await response.json().catch(() => undefined);
+    const payload: unknown = await providerJson(response).catch(
+      () => undefined,
+    );
     const record =
       payload && typeof payload === "object" && !Array.isArray(payload)
         ? (payload as Record<string, unknown>)
@@ -165,7 +168,9 @@ export const capacityJson = async (
         : undefined;
     const message = nested?.message ?? record?.message;
     const detail =
-      typeof message === "string" ? message.slice(0, 1000) : undefined;
+      typeof message === "string" && /credit balance is too low/i.test(message)
+        ? "Credit balance is too low"
+        : undefined;
     const id =
       response.headers.get("request-id") ??
       response.headers.get("x-request-id") ??
@@ -182,7 +187,7 @@ export const capacityJson = async (
       ),
     );
   }
-  const value: unknown = await response.json();
+  const value: unknown = await providerJson(response);
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new AIInputError(
       "capacity_unavailable",

@@ -1,3 +1,4 @@
+import { ToolRun } from "./toolRun";
 import { describeAIError, recordAIHealth, recordAITurn } from "./healthLog";
 import {
   toolOutputText,
@@ -47,6 +48,7 @@ const withHeartbeat = async function* (
   source: AsyncGenerator<SSEEvent>,
   signal: AbortSignal,
   intervalMs: number,
+  controller: AbortController,
 ): AsyncGenerator<SSEEvent> {
   if (!Number.isFinite(intervalMs) || intervalMs <= 0) {
     yield* source;
@@ -54,6 +56,7 @@ const withHeartbeat = async function* (
     return;
   }
 
+  let finished = false;
   try {
     let next = source.next();
     for (;;) {
@@ -65,6 +68,9 @@ const withHeartbeat = async function* (
       let winner: IteratorResult<SSEEvent> | typeof HEARTBEAT_TICK;
       try {
         winner = await Promise.race([next, tick]);
+      } catch (error) {
+        finished = true;
+        throw error;
       } finally {
         if (timer) clearTimeout(timer);
       }
@@ -76,11 +82,15 @@ const withHeartbeat = async function* (
         continue;
       }
 
-      if (winner.done) return;
+      if (winner.done) {
+        finished = true;
+        return;
+      }
       yield winner.value;
       next = source.next();
     }
   } finally {
+    if (!finished) controller.abort();
     await source.return?.(undefined);
   }
 };
@@ -103,24 +113,6 @@ const buildToolDefinitions = (tools: AIToolMap) =>
     input_schema: def.input,
     name,
   }));
-
-const executeTool = async (
-  options: StreamAIOptions,
-  toolName: string,
-  toolInput: unknown,
-) => {
-  const toolDef = options.tools?.[toolName];
-
-  if (!toolDef) {
-    return `Error: unknown tool "${toolName}"`;
-  }
-
-  try {
-    return await toolDef.handler(toolInput);
-  } catch (err) {
-    return `Error: ${err instanceof Error ? err.message : String(err)}`;
-  }
-};
 
 // Event builders — the ONE place the HTML-vs-structured decision lives. With
 // `structuredEvents`, `data` is a JSON payload (see the AISSE*Payload types) and
@@ -223,7 +215,10 @@ export const streamAIToSSE = async function* (
   options: StreamAIOptions,
   renderers: ResolvedRenderers,
 ) {
-  const signal = options.signal ?? new AbortController().signal;
+  const controller = new AbortController();
+  const signal = options.signal
+    ? AbortSignal.any([options.signal, controller.signal])
+    : controller.signal;
   const startTime = Date.now();
   const maxTurns = options.maxTurns ?? DEFAULT_MAX_TURNS;
 
@@ -236,6 +231,7 @@ export const streamAIToSSE = async function* (
       streamTurns(options, renderers, messages, signal, startTime, maxTurns),
       signal,
       options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS,
+      controller,
     );
     if (!signal.aborted) recordAITurn();
   } catch (err) {
@@ -248,15 +244,12 @@ export const streamAIToSSE = async function* (
       return;
     }
 
-    yield errorEvent(
-      options,
-      renderers,
-      err instanceof Error ? err.message : String(err),
-    );
+    yield errorEvent(options, renderers, "AI request failed");
   }
 };
 
 type TurnState = {
+  runner: ToolRun;
   allToolsHtml: string;
   currentMessages: AIProviderMessage[];
   fullResponse: string;
@@ -476,6 +469,7 @@ const executeToolCalls = async function* (
 ) {
   const toolResultBlocks: Array<ReturnType<typeof toolResultBlock>> = [];
 
+  await turnState.runner.prepare(pendingToolCalls);
   for (const toolCall of pendingToolCalls) {
     // Structured mode emits one granular event per transition; legacy mode
     // accumulates and re-emits the full HTML blob (unchanged behavior).
@@ -497,7 +491,7 @@ const executeToolCalls = async function* (
     }
 
     // eslint-disable-next-line no-await-in-loop
-    const output = await executeTool(options, toolCall.name, toolCall.input);
+    const { output } = await turnState.runner.execute(toolCall);
     const result = toolOutputText(output);
 
     if (options.structuredEvents) {
@@ -544,7 +538,9 @@ const consumeStream = async function* (
   turnState: TurnState,
   signal: AbortSignal,
 ) {
+  let completed = false;
   for await (const chunk of stream) {
+    if (chunk.type === "done") completed = true;
     if (signal.aborted) break;
 
     const prevResponse = turnState.fullResponse;
@@ -559,6 +555,8 @@ const consumeStream = async function* (
 
     turnState.fullResponse = prevResponse + chunk.content;
   }
+  if (chunkState.pendingToolCalls.length && !completed)
+    throw Error("Incomplete tool turn");
 };
 
 // Re-reading a file or checking status again is valid tool use. Turn, token,
@@ -600,6 +598,7 @@ const streamTurns = async function* (
   maxTurns: number,
 ) {
   const turnState: TurnState = {
+    runner: new ToolRun(options.tools, signal),
     allToolsHtml: "",
     currentMessages: [...messages],
     fullResponse: "",
@@ -740,12 +739,17 @@ const streamTurns = async function* (
             "Aborted by caller.",
           );
         } else {
-          const followUp = await options.beforeComplete?.(turnState.fullResponse);
+          const followUp = await options.beforeComplete?.(
+            turnState.fullResponse,
+          );
           if (followUp && !signal.aborted) {
             // A turn with no output has nothing to keep (an empty assistant
             // message is refused by providers).
             if (chunkState.contentBlocks.length > 0)
-              turnState.currentMessages.push({ content: chunkState.contentBlocks, role: "assistant" });
+              turnState.currentMessages.push({
+                content: chunkState.contentBlocks,
+                role: "assistant",
+              });
             turnState.currentMessages.push({ content: followUp, role: "user" });
             continue;
           }

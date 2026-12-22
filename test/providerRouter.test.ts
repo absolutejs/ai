@@ -115,6 +115,7 @@ test("tool turns preserve each actual processing tier for per-turn pricing", asy
       lookup: {
         description: "Read the source",
         input: { type: "object", properties: {} },
+        execution: "read-only" as const,
         handler: async () => "source",
       },
     },

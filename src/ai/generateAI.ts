@@ -1,3 +1,4 @@
+import { ToolRun } from "./toolRun";
 import { strictToolSchema } from "./strictToolSchema";
 import { toolOutputText, toolResultBlock } from "./toolOutput";
 import {
@@ -154,6 +155,7 @@ const generateOnce = async (
     },
   );
 
+  let completed = false;
   const contentBlocks: AIProviderContentBlock[] = [];
   let thinking: { text: string; signature?: string } | undefined;
   const flushThinking = () => {
@@ -210,12 +212,14 @@ const generateOnce = async (
         images.push(image);
       }
     } else if (chunk.type === "done") {
+      completed = true;
       usage = chunk.usage;
       metadata = chunk.metadata;
       stopReason = chunk.stopReason || undefined;
     }
   }
 
+  if (toolCalls.length && !completed) throw Error("Incomplete tool turn");
   flushThinking();
   return {
     citations,
@@ -318,6 +322,7 @@ export const generateAIWithTools = async (
     tools,
     ...base
   } = options;
+  const runner = new ToolRun(tools, base.signal);
   const providerTools = toProviderTools(tools);
   const toolCalls: GenerateAIToolCall[] = [];
   const images: AIImageData[] = [];
@@ -340,21 +345,13 @@ export const generateAIWithTools = async (
         type: "tool_use" as const,
       })),
     ];
-    const resultBlocks = await Promise.all(
-      result.toolCalls.map(async (call) => {
-        const definition = tools[call.name];
-        const output: AIToolOutput = definition
-          ? await Promise.resolve(definition.handler(call.input)).catch(
-              (err: unknown) =>
-                `Error: ${err instanceof Error ? err.message : String(err)}`,
-            )
-          : `Error: unknown tool "${call.name}"`;
-        onToolUse?.(call.name, call.input, toolOutputText(output));
-
-        return toolResultBlock(call.id, output);
-      }),
-    );
-
+    await runner.prepare(result.toolCalls);
+    const resultBlocks = [];
+    for (const call of result.toolCalls) {
+      const { output } = await runner.execute(call);
+      onToolUse?.(call.name, call.input, toolOutputText(output));
+      resultBlocks.push(toolResultBlock(call.id, output));
+    }
     return [
       ...(result.requestMessages ?? messages),
       { content: assistantBlocks, role: "assistant" as const },
@@ -495,7 +492,9 @@ export const generateObjectAI = async <T = unknown>(
     description:
       options.toolDescription ??
       "Return the final structured result. Call this exactly once.",
-    input_schema: options.strict ? strictToolSchema(options.schema) : options.schema,
+    input_schema: options.strict
+      ? strictToolSchema(options.schema)
+      : options.schema,
     name: toolName,
     ...(options.strict ? { strict: true } : {}),
   };

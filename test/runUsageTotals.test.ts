@@ -27,7 +27,12 @@ const twoTurnProvider = (): AIProviderConfig => {
       (async function* () {
         const turn = call++;
         if (turn === 0)
-          yield { id: "toolu_1", input: {}, name: "probe", type: "tool_use" } as AIChunk;
+          yield {
+            id: "toolu_1",
+            input: {},
+            name: "probe",
+            type: "tool_use",
+          } as AIChunk;
         else yield { content: "done", type: "text" } as AIChunk;
         yield { type: "done", usage: TURNS[turn] } as AIChunk;
       })(),
@@ -35,7 +40,12 @@ const twoTurnProvider = (): AIProviderConfig => {
 };
 
 const tools = {
-  probe: { description: "probe", handler: () => "ok", input: { type: "object" } },
+  probe: {
+    description: "probe",
+    execution: "read-only" as const,
+    handler: () => "ok",
+    input: { type: "object" },
+  },
 };
 
 test("the SSE completion and onComplete carry the whole run's usage", async () => {
@@ -74,7 +84,9 @@ test("the websocket completion and onComplete carry the whole run's usage", asyn
     },
   );
 
-  expect(sent.find((message) => message.type === "complete")?.usage).toEqual(RUN_TOTAL);
+  expect(sent.find((message) => message.type === "complete")?.usage).toEqual(
+    RUN_TOTAL,
+  );
   expect(completed).toEqual([RUN_TOTAL]);
 });
 
@@ -85,7 +97,10 @@ test("a single turn reports exactly what the provider sent", async () => {
     stream: () =>
       (async function* () {
         yield { content: "ok", type: "text" } as AIChunk;
-        yield { type: "done", usage: { inputTokens: 5, outputTokens: 7 } } as AIChunk;
+        yield {
+          type: "done",
+          usage: { inputTokens: 5, outputTokens: 7 },
+        } as AIChunk;
       })(),
   };
   for await (const event of streamAIToSSE(

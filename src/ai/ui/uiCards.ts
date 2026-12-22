@@ -72,6 +72,7 @@ export const createUiCards = (
       definition.name,
       {
         description: definition.description,
+        execution: "read-only",
         handler: async (input) => {
           if (definition.parse(input) === null) {
             throw new UiCardValidationError(definition.name);

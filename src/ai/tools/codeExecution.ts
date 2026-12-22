@@ -246,6 +246,7 @@ export const codeExecutionTool = (
       },
       required: ["code"],
     },
+    execution: "read-only",
     handler: async (input: unknown) => {
       const code =
         input && typeof input === "object" && "code" in input

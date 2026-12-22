@@ -82,6 +82,8 @@ export const hardenUntrustedTool = (
   tool: AIToolDefinition,
   options: UntrustedToolOptions = {},
 ): AIToolDefinition => {
+  if (tool.execution !== "read-only")
+    throw Error("Untrusted tools must be read-only");
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxOutputChars = options.maxOutputChars ?? DEFAULT_MAX_OUTPUT_CHARS;
   const { source } = options;
@@ -91,9 +93,9 @@ export const hardenUntrustedTool = (
     ...tool,
     annotations: { ...tool.annotations, openWorldHint: true },
     description: frameDescription(tool.description, source),
-    handler: async (input: unknown) => {
+    handler: async (input: unknown, context) => {
       const raw = await withTimeout(
-        () => tool.handler(input),
+        () => tool.handler(input, context),
         timeoutMs,
         label,
       );

@@ -203,6 +203,7 @@ test("recovery receives an isolated original and persists its reduced history ac
       read: {
         description: "read",
         input: {},
+        execution: "read-only" as const,
         handler: () => {
           effects++;
           return effects === 1 ? "x".repeat(2000) : "tiny";
@@ -262,6 +263,7 @@ test("streaming recovery never reexecutes a completed terminal effect", async ()
         read: {
           description: "read",
           input: {},
+          execution: "read-only" as const,
           handler: () => {
             reads++;
             return "x".repeat(2000);
@@ -270,6 +272,7 @@ test("streaming recovery never reexecutes a completed terminal effect", async ()
         finish: {
           description: "finish",
           input: {},
+          execution: "read-only" as const,
           handler: () => {
             finishes++;
             return "saved";
@@ -633,6 +636,7 @@ for (const transport of ["sse", "websocket"] as const)
         read: {
           description: "read",
           input: {},
+          execution: "read-only" as const,
           handler: () => {
             effects++;
             return "x".repeat(1500);

@@ -21,11 +21,13 @@
  *     timeout: 5000,
  *     tools: {
  *       search_products: {
+ *         execution: "read-only",
  *         description: 'Full-text search the product catalogue.',
  *         tsSignature: '(query: string) => Promise<Product[]>',
  *         handler: async (q) => db.products.search(q as string),
  *       },
  *       get_product: {
+ *         execution: "read-only",
  *         description: 'Fetch one product by id.',
  *         tsSignature: '(id: string) => Promise<Product | null>',
  *         handler: async (id) => db.products.findById(id as string),
@@ -76,6 +78,7 @@ export type CodeModeHostTool = {
   tsSignature: string;
   /** Host implementation. Receives positional args as the model passed
    * them. Return value is structure-cloned back into the sandbox. */
+  execution: "read-only";
   handler: (...args: unknown[]) => unknown;
 };
 
@@ -205,6 +208,8 @@ export const codeModeTool = (
   const poolSize = options.poolSize ?? 8;
   const recycleAfter = options.recycleAfter ?? 50;
   const tools = options.tools;
+  if (Object.values(tools).some((t) => t.execution !== "read-only"))
+    throw Error("Code Mode requires read-only host tools");
   const description =
     options.description ?? buildDescription(tools, options.types);
 
@@ -276,7 +281,7 @@ export const codeModeTool = (
                   toolCalls.push({
                     args,
                     durationMs: performance.now() - startedAt,
-                    error: err instanceof Error ? err.message : String(err),
+                    error: "Host tool failed",
                     name,
                     ok: false,
                   });
@@ -286,7 +291,7 @@ export const codeModeTool = (
                   outcome = tool.handler(...args);
                 } catch (err) {
                   recordError(err);
-                  throw err;
+                  throw new Error("Host tool failed");
                 }
                 if (
                   outcome !== null &&
@@ -301,7 +306,7 @@ export const codeModeTool = (
                     },
                     (err) => {
                       recordError(err);
-                      throw err;
+                      throw new Error("Host tool failed");
                     },
                   );
                 }
@@ -343,6 +348,7 @@ export const codeModeTool = (
 
   return {
     description,
+    execution: "read-only",
     handler: async (input: unknown) => {
       const code =
         input !== null && typeof input === "object" && "code" in input
