@@ -7,7 +7,7 @@
       "dependencies": {
         "@absolutejs/billing": "0.27.0",
         "@absolutejs/linked-providers": "^0.0.9",
-        "@absolutejs/reliability": "0.2.2",
+        "@absolutejs/reliability": "0.2.3",
         "@absolutejs/search": "^0.5.2",
         "@openrouter/sdk": "^1.2.47",
       },
@@ -85,7 +85,7 @@
 
     "@absolutejs/native-windows-x64": ["@absolutejs/native-windows-x64@0.20.0-beta.0", "", { "os": "win32", "cpu": "x64" }, "sha512-fqhxHnz08EXqcyWtgddXMM3Arloj8WJrrYT/tCJl2TTNre1MohPIpY7GJSXbi+SeojXNvCcu+p3zOww1eAZwlw=="],
 
-    "@absolutejs/reliability": ["@absolutejs/reliability@0.2.2", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/health": ">=0.6.0 <0.8.0" }, "optionalPeers": ["@absolutejs/health"] }, "sha512-fW5YpeTtQhFLtHwI9b5Lkx4LFydFiZp/pgFzsPGO89sAX9+Kg3C+l2DZQUvMm/ATB0Kd9/EDP5Fqjl5j46GKAw=="],
+    "@absolutejs/reliability": ["@absolutejs/reliability@0.2.3", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/health": ">=0.6.0 <0.8.0" }, "optionalPeers": ["@absolutejs/health"] }, "sha512-jecp94uioEo16vKC90R0ibYujrWXVSOcy/6MqqVfPE1GhTie2WGUULYHyHqpblI+MlaxhoE+X4UtPVQsWL4wQA=="],
 
     "@absolutejs/search": ["@absolutejs/search@0.5.2", "", { "dependencies": { "@absolutejs/egress": "^0.3.5", "@absolutejs/manifest": "^0.10.0", "linkedom": "0.18.13", "typebox": "^1.4.8" }, "peerDependencies": { "playwright-core": "^1.60.0" }, "optionalPeers": ["playwright-core"] }, "sha512-1W97c2GaOI2YSykIlTo+Us3KJuBy3HKWQbo3hTPmbtbHuiptzbjnN6DkQKPbxx7uZ3kmTgfhCSDSdrgg7+lKLg=="],
 

@@ -6,6 +6,20 @@
 			"changes": [
 				{
 					"kind": "fixed",
+					"summary": "Use Reliability’s shared durable ledger while preserving the existing AI schema, grants and result keys",
+					"symbols": [
+						"createPostgresToolLedger",
+						"AIToolResults"
+					]
+				}
+			],
+			"date": "2026-12-22",
+			"version": "0.15.2"
+		},
+		{
+			"changes": [
+				{
+					"kind": "fixed",
 					"summary": "Cancel active and queued chat work on disconnect and reject conflicting tool grants before dispatch",
 					"symbols": [
 						"aiChat"
