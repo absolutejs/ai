@@ -186,7 +186,8 @@ export const geminiImages = (
   const provider: AIImageProvider = {
     generate: async (request) => {
       const count = Math.max(1, request.count ?? 1);
-      // Gemini reads images inline only, so a URL is fetched once here.
+      if (!Number.isSafeInteger(count) || count > 4)
+        throw Error("Image count exceeds limit");
       const images = await Promise.all(
         (request.images ?? []).map((image) =>
           inputBytes(PROVIDER, image, fetchImpl, request.signal),

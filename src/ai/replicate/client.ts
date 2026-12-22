@@ -1,3 +1,4 @@
+import { mediaBody, deadline } from "../mediaBody";
 import { spendCall, SpendBlocked } from "@absolutejs/billing/spend";
 import { ProviderError } from "../errors/providerError";
 
@@ -37,7 +38,7 @@ export type ReplicateRunOptions = {
   timeoutMs?: number;
   /** How often to ask while it runs; 2 s default. */
   pollIntervalMs?: number;
-  /** Transient create/poll failures retried; 3 default. */
+  /** Transient poll failures retried; 3 default. */
   retries?: number;
   signal?: AbortSignal;
   /** Called with each status seen, to show progress or record the id. */
@@ -50,22 +51,22 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export const parseReplicatePrediction = (
   value: unknown,
 ): ReplicatePrediction => {
-  if (!isRecord(value) || typeof value.id !== "string")
+  if (!isRecord(value) || typeof value.id !== "string" || !validId(value.id))
     throw new ProviderError({
       message: "Replicate returned a prediction without an id",
       provider: PROVIDER,
       retryable: false,
     });
-  const status = typeof value.status === "string" ? value.status : "starting";
+  const status = value.status;
+  if (
+    typeof status !== "string" ||
+    !(TERMINAL.has(status) || status === "processing" || status === "starting")
+  )
+    throw Error("Invalid prediction status");
   const metrics = isRecord(value.metrics) ? value.metrics : {};
 
   return {
-    error:
-      typeof value.error === "string"
-        ? value.error
-        : value.error
-          ? JSON.stringify(value.error)
-          : null,
+    error: value.error ? "Provider failure" : null,
     id: value.id,
     model: typeof value.model === "string" ? value.model : null,
     output: value.output ?? null,
@@ -79,14 +80,43 @@ export const parseReplicatePrediction = (
 
 /** Every URL in a prediction's output (one string, a list, or an object). */
 export const replicateOutputUrls = (output: unknown): string[] => {
-  if (typeof output === "string")
-    return /^(https?:|data:)/.test(output) ? [output] : [];
-  if (Array.isArray(output)) return output.flatMap(replicateOutputUrls);
-  if (isRecord(output))
-    return Object.values(output).flatMap(replicateOutputUrls);
-
-  return [];
+  const urls: string[] = [];
+  function walk(v: unknown, depth: number) {
+    if (depth > 12 || urls.length > 4) throw Error("Too many media outputs");
+    if (typeof v === "string" && /^(https?:|data:)/.test(v)) {
+      delivery(v);
+      urls.push(v);
+    } else if (v && typeof v === "object")
+      for (const child of Object.values(v)) walk(child, depth + 1);
+  }
+  walk(output, 0);
+  if (urls.length > 4) throw Error("Too many media outputs");
+  return urls;
 };
+function delivery(url: string) {
+  if (
+    url.startsWith("data:") &&
+    url.length <= 16000000 &&
+    /^data:(image\/(png|jpeg|webp)|video\/(mp4|webm));base64,[A-Za-z0-9+/]+=*$/.test(
+      url,
+    )
+  )
+    return;
+  const u = new URL(url);
+  if (
+    u.protocol !== "https:" ||
+    u.username ||
+    u.password ||
+    u.port ||
+    !/^([a-z0-9-]+\.)*replicate\.delivery$/.test(u.hostname)
+  )
+    throw Error("Unexpected media origin");
+}
+const validId = (id: string) => /^[A-Za-z0-9_-]{1,256}$/.test(id);
+function checkedId(id: string) {
+  if (!validId(id)) throw Error("Invalid prediction ID");
+  return id;
+}
 
 /** A prediction's text output (language models stream it as a list). */
 export const replicateOutputText = (output: unknown): string =>
@@ -103,15 +133,15 @@ const sleep = (ms: number, signal?: AbortSignal) =>
 
       return;
     }
-    const timer = setTimeout(resolve, ms);
-    signal?.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer);
-        reject(signal.reason);
-      },
-      { once: true },
-    );
+    const abort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", abort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", abort, { once: true });
   });
 
 /**
@@ -121,7 +151,10 @@ const sleep = (ms: number, signal?: AbortSignal) =>
  * transient failures, and cancels it when the caller gives up so nothing
  * keeps billing.
  */
-export const replicate = (config: ReplicateConfig,kind:"image"|"video"|"inference"="inference") => {
+export const replicate = (
+  config: ReplicateConfig,
+  kind: "image" | "video" | "inference" = "inference",
+) => {
   const baseUrl = (config.baseUrl ?? DEFAULT_BASE_URL).replace(/\/$/, "");
   const fetchImpl = config.fetch ?? globalThis.fetch;
   const headers = { authorization: `Bearer ${config.apiToken}` };
@@ -130,9 +163,13 @@ export const replicate = (config: ReplicateConfig,kind:"image"|"video"|"inferenc
     path: string,
     init: RequestInit,
     retries: number,
-    attempt = 0,completion?:ReplicateRunOptions,
+    attempt = 0,
+    completion?: ReplicateRunOptions,
   ): Promise<unknown> => {
-    let accepted=false;let response: Response;
+    if (init.method !== "GET") retries = 0;
+    init = { ...init, signal: deadline(60000, init.signal ?? undefined) };
+    let accepted = false;
+    let response: Response;
     try {
       const call = async () => {
         const res = await fetchImpl(`${baseUrl}${path}`, {
@@ -141,11 +178,21 @@ export const replicate = (config: ReplicateConfig,kind:"image"|"video"|"inferenc
           headers: { ...headers, ...init.headers },
         });
         if (!res.ok) throw res;
- if(completion){
- accepted=true
- const result=await wait(parseReplicatePrediction(await res.json()),completion)
- return Response.json({...result,metrics:{predict_time:result.predictSeconds}})
- }
+        if (completion) {
+          accepted = true;
+          const result = await wait(
+            parseReplicatePrediction(
+              JSON.parse((await mediaBody(res)).toString()),
+            ),
+            completion,
+            true,
+            path.match(/^\/models\/(.+)\/predictions$/)?.[1],
+          );
+          return Response.json({
+            ...result,
+            metrics: { predict_time: result.predictSeconds },
+          });
+        }
         return res;
       };
       response =
@@ -160,26 +207,26 @@ export const replicate = (config: ReplicateConfig,kind:"image"|"video"|"inferenc
             )
           : await call();
     } catch (error) {
-      if (accepted||error instanceof SpendBlocked) throw error;
+      if (accepted || error instanceof SpendBlocked) throw error;
       if (error instanceof Response) response = error;
       else {
         if (init.signal?.aborted || attempt >= retries) {
           if (init.signal?.aborted) throw error;
           throw new ProviderError({
-            cause: error,
-            message: `Replicate request failed: ${error instanceof Error ? error.message : String(error)}`,
+            message: "Replicate request failed",
             provider: PROVIDER,
             retryable: true,
           });
         }
         await sleep(1_000 * 2 ** attempt, init.signal ?? undefined);
 
-        return send(path, init, retries, attempt + 1,completion);
+        return send(path, init, retries, attempt + 1, completion);
       }
     }
-    const text = await response.text();
+    const text = (await mediaBody(response)).toString();
+    if (!accepted) init.signal?.throwIfAborted();
     if (response.ok) return text ? JSON.parse(text) : null;
-    const failure = ProviderError.fromResponse(PROVIDER, response.status, text);
+    const failure = ProviderError.fromResponse(PROVIDER, response.status, "");
     if (!failure.retryable || attempt >= retries) throw failure;
     const retryAfter = Number(response.headers.get("retry-after"));
     await sleep(
@@ -189,19 +236,17 @@ export const replicate = (config: ReplicateConfig,kind:"image"|"video"|"inferenc
       init.signal ?? undefined,
     );
 
-    return send(path, init, retries, attempt + 1,completion);
+    return send(path, init, retries, attempt + 1, completion);
   };
 
   const cancel = async (id: string) => {
-    await send(
-      `/predictions/${encodeURIComponent(id)}/cancel`,
-      { method: "POST" },
-      1,
-    ).catch(() => undefined);
+    await send(`/predictions/${checkedId(id)}/cancel`, { method: "POST" }, 1);
   };
 
   /** The latest version id of a community model ("owner/name"). */
   const latestVersion = async (model: string, signal?: AbortSignal) => {
+    if (!/^[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(model))
+      throw Error("Invalid model");
     const found = await send(`/models/${model}`, { method: "GET", signal }, 3);
     const latest =
       isRecord(found) && isRecord(found.latest_version)
@@ -218,21 +263,34 @@ export const replicate = (config: ReplicateConfig,kind:"image"|"video"|"inferenc
   };
   const versions = new Map<string, string>();
 
-  const complete=Symbol("wait-for-prediction");
+  const complete = Symbol("wait-for-prediction");
   const postPrediction = (
     path: string,
     body: Record<string, unknown>,
-    options: { signal?: AbortSignal; retries?: number;[complete]?:ReplicateRunOptions },
+    options: {
+      signal?: AbortSignal;
+      retries?: number;
+      [complete]?: ReplicateRunOptions;
+    },
   ) =>
     send(
       path,
       {
         body: JSON.stringify(body),
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          "Cancel-After":
+            Math.max(
+              5,
+              Math.ceil((options[complete]?.timeoutMs ?? 600000) / 1000),
+            ) + "s",
+        },
         method: "POST",
         signal: options.signal,
       },
-      options.retries ?? 3,0,options[complete],
+      options.retries ?? 3,
+      0,
+      options[complete],
     );
 
   /**
@@ -243,8 +301,20 @@ export const replicate = (config: ReplicateConfig,kind:"image"|"video"|"inferenc
   const create = async (
     model: string,
     input: Record<string, unknown>,
-    options: { signal?: AbortSignal; retries?: number;[complete]?:ReplicateRunOptions } = {},
+    options: {
+      signal?: AbortSignal;
+      retries?: number;
+      [complete]?: ReplicateRunOptions;
+    } = {},
   ) => {
+    if (
+      !/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_.-]+)?(?::[a-zA-Z0-9_-]+)?$/.test(
+        model,
+      ) ||
+      model.includes("..") ||
+      model.endsWith("/.")
+    )
+      throw Error("Invalid model");
     const [name = model, pinned] = model.split(":");
     if (!name.includes("/") || pinned)
       return parseReplicatePrediction(
@@ -284,37 +354,49 @@ export const replicate = (config: ReplicateConfig,kind:"image"|"video"|"inferenc
     }
   };
 
-  const get = async (id: string, options: { signal?: AbortSignal } = {}) =>
-    parseReplicatePrediction(
+  const get = async (
+    id: string,
+    options: { signal?: AbortSignal; retries?: number } = {},
+  ) => {
+    const value = parseReplicatePrediction(
       await send(
-        `/predictions/${encodeURIComponent(id)}`,
+        "/predictions/" + checkedId(id),
         { method: "GET", signal: options.signal },
-        3,
+        options.retries ?? 3,
       ),
     );
-
-  /** Waits for a prediction already started, cancelling it on timeout or abort. */
+    if (value.id !== id) throw Error("Prediction identity mismatch");
+    return value;
+  };
   const wait = async (
     prediction: ReplicatePrediction,
     options: ReplicateRunOptions = {},
+    created = false,
+    expectedModel?: string,
   ): Promise<ReplicatePrediction> => {
-    const deadline = Date.now() + (options.timeoutMs ?? 600_000);
+    const signal = deadline(options.timeoutMs, options.signal);
+    const id = checkedId(prediction.id);
+    let model = prediction.model;
     let latest = prediction;
-    options.onUpdate?.(latest);
+    const poll = () => get(id, { signal, retries: options.retries });
     try {
-      while (!TERMINAL.has(latest.status)) {
-        if (Date.now() >= deadline)
-          throw new ProviderError({
-            message: `Replicate prediction ${latest.id} did not finish in time`,
-            provider: PROVIDER,
-            retryable: true,
-          });
-        await sleep(options.pollIntervalMs ?? 2_000, options.signal);
-        latest = await get(latest.id, { signal: options.signal });
-        options.onUpdate?.(latest);
+      if (!created) latest = await poll();
+      for (;;) {
+        signal.throwIfAborted();
+        if (expectedModel && latest.model && expectedModel !== latest.model)
+          throw Error("Prediction model mismatch");
+        if (model && latest.model !== model)
+          throw Error("Prediction model mismatch");
+        model ??= latest.model;
+        if (options.onUpdate)
+          await checkpoint(options.onUpdate, latest, signal);
+        signal.throwIfAborted();
+        if (TERMINAL.has(latest.status)) break;
+        await sleep(options.pollIntervalMs ?? 2000, signal);
+        latest = await poll();
       }
     } catch (error) {
-      await cancel(latest.id);
+      if (!TERMINAL.has(latest.status)) await cancel(id);
       throw error;
     }
     if (latest.status !== "succeeded")
@@ -334,8 +416,14 @@ export const replicate = (config: ReplicateConfig,kind:"image"|"video"|"inferenc
     model: string,
     input: Record<string, unknown>,
     options: ReplicateRunOptions = {},
-  ) =>
-create(model,input,{signal:options.signal,retries:options.retries,[complete]:options});
+  ) => {
+    const signal = deadline(options.timeoutMs, options.signal);
+    return create(model, input, {
+      signal,
+      retries: options.retries,
+      [complete]: { ...options, signal },
+    });
+  };
 
   /**
    * A file input: a data URL when small, otherwise uploaded through the
@@ -378,6 +466,7 @@ create(model,input,{signal:options.signal,retries:options.retries,[complete]:opt
     url: string,
     options: { signal?: AbortSignal } = {},
   ) => {
+    delivery(url);
     if (url.startsWith("data:")) {
       const [head = "", data = ""] = url.split(",", 2);
 
@@ -386,23 +475,65 @@ create(model,input,{signal:options.signal,retries:options.retries,[complete]:opt
         mediaType: head.slice(5).split(";")[0] || "application/octet-stream",
       };
     }
-    const response = await fetchImpl(url, { signal: options.signal });
-    if (!response.ok)
-      throw ProviderError.fromResponse(
-        PROVIDER,
-        response.status,
-        await response.text(),
-      );
-
+    const response = await fetchImpl(url, {
+      redirect: "error",
+      signal: deadline(60000, options.signal),
+    });
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {});
+      throw Error("Media unavailable");
+    }
+    const mediaType = response.headers.get("content-type")?.split(";")[0];
+    if (
+      !mediaType ||
+      !/^(image\/(png|jpeg|webp)|video\/(mp4|webm))$/.test(mediaType)
+    ) {
+      void response.body?.cancel().catch(() => {});
+      throw Error("Invalid media type");
+    }
     return {
-      data: Buffer.from(await response.arrayBuffer()).toString("base64"),
-      mediaType:
-        response.headers.get("content-type")?.split(";")[0] ??
-        "application/octet-stream",
+      data: (
+        await mediaBody(
+          response,
+          kind === "video" ? 32 * 1024 * 1024 : 8 * 1024 * 1024,
+        )
+      ).toString("base64"),
+      mediaType,
     };
   };
-
-  return { cancel, create:(model:string,input:Record<string,unknown>,options?:{signal?:AbortSignal;retries?:number})=>create(model,input,options), download, fileInput, get, latestVersion, run, wait };
+  return {
+    cancel,
+    create: (
+      model: string,
+      input: Record<string, unknown>,
+      options?: { signal?: AbortSignal; retries?: number },
+    ) => create(model, input, options),
+    download,
+    fileInput,
+    get,
+    latestVersion,
+    run,
+    wait: (p: ReplicatePrediction, o?: ReplicateRunOptions) => wait(p, o),
+  };
 };
 
 export type ReplicateClient = ReturnType<typeof replicate>;
+
+async function checkpoint(
+  update: NonNullable<ReplicateRunOptions["onUpdate"]>,
+  prediction: ReplicatePrediction,
+  signal: AbortSignal,
+) {
+  let abort = () => {};
+  try {
+    await Promise.race([
+      new Promise<never>((_, reject) => {
+        abort = () => reject(signal.reason);
+        signal.addEventListener("abort", abort, { once: true });
+      }),
+      Promise.resolve(update(structuredClone(prediction))),
+    ]);
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
+}

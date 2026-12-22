@@ -7,6 +7,28 @@
 				{
 					"kind": "breaking",
 					"migration": {
+						"instruction": "Use inline inputs, track prediction IDs and recover outputs separately. Use Gateway workers for durable paid jobs.",
+						"manual": true
+					},
+					"summary": "Bound media downloads, verify prediction identity and prevent repeated generation after settlement",
+					"symbols": [
+						"replicate",
+						"replicateImages",
+						"replicateVideos",
+						"withImageResilience",
+						"geminiImages",
+						"replicateOutputUrls"
+					]
+				}
+			],
+			"date": "2026-12-22",
+			"version": "0.14.0"
+		},
+		{
+			"changes": [
+				{
+					"kind": "breaking",
+					"migration": {
 						"instruction": "Upgrade the provider packages together. Configure Billing 0.27 with a bounded gateway, consume streams and close sessions inside withSpendRun. Use explicit zero-cost policies only for trusted local or synthetic work.",
 						"manual": true
 					},

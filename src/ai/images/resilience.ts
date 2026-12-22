@@ -1,4 +1,4 @@
-import { SpendBlocked,spendCall } from "@absolutejs/billing/spend";
+import { SpendBlocked, spendCall } from "@absolutejs/billing/spend";
 import { ProviderError } from "../errors/providerError";
 import type { AIImageProvider, AIImageRequest } from "./types";
 
@@ -53,10 +53,20 @@ export const withImageResilience = (
     attemptNo: number,
   ): ReturnType<AIImageProvider["generate"]> => {
     try {
-      const call=()=>provider.generate({
-        ...request,
-        signal: attemptSignal(timeoutMs, request.signal),
-      });return await (Reflect.get(provider.generate,Symbol.for("@absolutejs/ai/image-spend/1"))?call():spendCall({kind:"image",route:provider.name,input:request},call))
+      const call = () =>
+        provider.generate({
+          ...request,
+          signal: attemptSignal(timeoutMs, request.signal),
+        });
+      return await (Reflect.get(
+        provider.generate,
+        Symbol.for("@absolutejs/ai/image-spend/1"),
+      )
+        ? call()
+        : spendCall(
+            { kind: "image", route: provider.name, input: request },
+            call,
+          ));
     } catch (error) {
       if (error instanceof SpendBlocked || request.signal?.aborted) throw error;
       const timedOut =
@@ -70,6 +80,15 @@ export const withImageResilience = (
             retryable: true,
           })
         : ProviderError.from(error, provider.name);
+      // A composite provider may already have completed and settled an earlier step.
+      if (
+        Reflect.get(
+          provider.generate,
+          Symbol.for("@absolutejs/ai/image-spend/1"),
+        ) &&
+        !(provider.name === "openai" && failure.status === 429)
+      )
+        throw failure;
       if (!failure.retryable || attemptNo >= retries) throw failure;
       await sleep(baseDelayMs * 2 ** attemptNo, request.signal);
 

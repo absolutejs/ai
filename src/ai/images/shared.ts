@@ -1,3 +1,4 @@
+import { mediaBody, deadline } from "../mediaBody";
 import { spendCall } from "@absolutejs/billing/spend";
 import { ProviderError } from "../errors/providerError";
 import type { AIImageInput, AIImageMediaType, AIImageUsage } from "./types";
@@ -37,8 +38,8 @@ export const addUsage = (
 export const inputBytes = async (
   provider: string,
   image: AIImageInput,
-  fetchImpl: typeof globalThis.fetch,
-  signal?: AbortSignal,
+  _fetchImpl: typeof globalThis.fetch,
+  _signal?: AbortSignal,
 ): Promise<{ data: string; mediaType: AIImageMediaType }> => {
   if ("data" in image) return image;
   if (image.url.startsWith("data:")) {
@@ -46,32 +47,8 @@ export const inputBytes = async (
 
     return { data, mediaType: mediaTypeOf(head.slice(5).split(";")[0]) };
   }
-  let response: Response;
-  try {
-    response = await fetchImpl(image.url, { signal });
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    throw new ProviderError({
-      cause: error,
-      message: `${provider} could not fetch the input image: ${error instanceof Error ? error.message : String(error)}`,
-      provider,
-      retryable: true,
-    });
-  }
-  if (!response.ok)
-    throw new ProviderError({
-      message: `${provider} could not fetch the input image: ${response.status}`,
-      provider,
-      retryable: response.status >= 500 || response.status === 429,
-      status: response.status,
-    });
-
-  return {
-    data: Buffer.from(await response.arrayBuffer()).toString("base64"),
-    mediaType: mediaTypeOf(response.headers.get("content-type")?.split(";")[0]),
-  };
+  throw noImageError(provider, "provide image bytes instead of remote URLs");
 };
-
 /** An input image as a URL a provider can read: its own, or a data URL. */
 export const inputUrl = (image: AIImageInput) =>
   "url" in image ? image.url : `data:${image.mediaType};base64,${image.data}`;
@@ -104,7 +81,11 @@ export const requestJson = async (
     async () => {
       let response: Response;
       try {
-        response = await fetchImpl(url, { ...init, redirect: "error" });
+        response = await fetchImpl(url, {
+          ...init,
+          signal: deadline(120000, init.signal ?? undefined),
+          redirect: "error",
+        });
       } catch (error) {
         if (init.signal?.aborted) throw error;
         throw new ProviderError({
@@ -114,7 +95,7 @@ export const requestJson = async (
           retryable: true,
         });
       }
-      const body = await response.text();
+      const body = (await mediaBody(response)).toString();
       if (!response.ok)
         throw ProviderError.fromResponse(provider, response.status, body);
       try {

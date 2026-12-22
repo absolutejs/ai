@@ -79,7 +79,7 @@ export const replicateVideos = (
     signal?: AbortSignal,
   ) => Promise<ReplicatePrediction>;
 } => {
-  const client = replicate(config,"video");
+  const client = replicate(config, "video");
   const runOptions = { timeoutMs: 900_000, ...config.run };
 
   const provider: ReplicateVideoProvider = {
@@ -91,6 +91,7 @@ export const replicateVideos = (
         { ...runOptions, signal: request.signal },
       );
       const urls = replicateOutputUrls(prediction.output);
+      if (urls.length > 1) throw Error("Expected a single video output");
       if (urls.length === 0)
         throw new ProviderError({
           message: `Replicate video prediction ${prediction.id} returned no video`,
@@ -114,9 +115,6 @@ export const replicateVideos = (
           ...(prediction.predictSeconds === null
             ? {}
             : { computeSeconds: prediction.predictSeconds }),
-          ...(request.durationSeconds
-            ? { outputSeconds: request.durationSeconds * videos.length }
-            : {}),
         },
         videos,
       };

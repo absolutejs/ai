@@ -71,7 +71,7 @@ export const replicateImageInput: ReplicateImageInputBuilder = (
 export const replicateImages = (
   config: ReplicateImagesConfig,
 ): AIImageProvider => {
-  const client = replicate(config,"image");
+  const client = replicate(config, "image");
   // A URL (or data URL) is read by Replicate itself; bytes are sent inline
   // or uploaded, by size.
   const file = async (image: AIImageInput, signal?: AbortSignal) =>
@@ -96,30 +96,37 @@ export const replicateImages = (
         ...config.run,
         signal: request.signal,
       });
-      const urls = replicateOutputUrls(prediction.output);
-      if (urls.length === 0) throw noImageError(PROVIDER, "no output");
-      const downloaded = await Promise.all(
-        urls.map((url) => client.download(url, { signal: request.signal })),
-      );
+      try {
+        const urls = replicateOutputUrls(prediction.output);
+        if (urls.length === 0) throw noImageError(PROVIDER, "no output");
+        const downloaded = await Promise.all(
+          urls.map((url) => client.download(url, { signal: request.signal })),
+        );
 
-      return {
-        images: downloaded.map((image, index) => ({
-          data: image.data,
-          mediaType: mediaTypeOf(image.mediaType),
-          ...(urls[index]?.startsWith("http") ? { url: urls[index] } : {}),
-        })),
-        model: request.model,
-        usage: {
-          cachedInputTokens: 0,
-          imageInputTokens: 0,
-          outputImages: downloaded.length,
-          outputTokens: 0,
-          textInputTokens: 0,
-          ...(prediction.predictSeconds === null
-            ? {}
-            : { computeSeconds: prediction.predictSeconds }),
-        },
-      };
+        return {
+          images: downloaded.map((image, index) => ({
+            data: image.data,
+            mediaType: mediaTypeOf(image.mediaType),
+            ...(urls[index]?.startsWith("http") ? { url: urls[index] } : {}),
+          })),
+          model: request.model,
+          usage: {
+            cachedInputTokens: 0,
+            imageInputTokens: 0,
+            outputImages: downloaded.length,
+            outputTokens: 0,
+            textInputTokens: 0,
+            ...(prediction.predictSeconds === null
+              ? {}
+              : { computeSeconds: prediction.predictSeconds }),
+          },
+        };
+      } catch {
+        throw noImageError(
+          PROVIDER,
+          "retrieve existing prediction " + prediction.id,
+        );
+      }
     },
     name: PROVIDER,
   };

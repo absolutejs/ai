@@ -1,4 +1,5 @@
-import {spendCall} from "@absolutejs/billing/spend";
+import { mediaBody, deadline } from "../mediaBody";
+import { spendCall } from "@absolutejs/billing/spend";
 import { recordImageProvider } from "../mediaHealth";
 import { ProviderError } from "../errors/providerError";
 import { isRecord } from "./shared";
@@ -35,44 +36,46 @@ export const remoteImageProvider = (
   const name = config.name ?? "remote";
 
   const provider: AIImageProvider = {
-    generate: async (request) => spendCall({kind:"image",route:name,input:request},async()=>{
-      const headers =
-        typeof config.headers === "function"
-          ? await config.headers()
-          : config.headers;
-      let response: Response;
-      try {
-        response = await (config.fetch ?? globalThis.fetch)(config.url, {
-          body: JSON.stringify(wire(request)),
-          headers: {
-            "content-type": "application/json",
-            ...Object.fromEntries(new Headers(headers)),
-          },
-          redirect:"error",method: "POST",
-          signal: request.signal,
-        });
-      } catch (error) {
-        if (request.signal?.aborted) throw error;
-        throw new ProviderError({
-          cause: error,
-          message: `Image request failed: ${error instanceof Error ? error.message : String(error)}`,
-          provider: name,
-          retryable: true,
-        });
-      }
-      const text = await response.text();
-      if (!response.ok)
-        throw ProviderError.fromResponse(name, response.status, text);
-      const body: unknown = JSON.parse(text);
-      if (!isRecord(body) || !Array.isArray(body.images))
-        throw new ProviderError({
-          message: "Image response was not an image result",
-          provider: name,
-          retryable: false,
-        });
+    generate: async (request) =>
+      spendCall({ kind: "image", route: name, input: request }, async () => {
+        const headers =
+          typeof config.headers === "function"
+            ? await config.headers()
+            : config.headers;
+        let response: Response;
+        try {
+          response = await (config.fetch ?? globalThis.fetch)(config.url, {
+            body: JSON.stringify(wire(request)),
+            headers: {
+              "content-type": "application/json",
+              ...Object.fromEntries(new Headers(headers)),
+            },
+            redirect: "error",
+            method: "POST",
+            signal: deadline(120000, request.signal),
+          });
+        } catch (error) {
+          if (request.signal?.aborted) throw error;
+          throw new ProviderError({
+            cause: error,
+            message: `Image request failed: ${error instanceof Error ? error.message : String(error)}`,
+            provider: name,
+            retryable: true,
+          });
+        }
+        const text = (await mediaBody(response)).toString();
+        if (!response.ok)
+          throw ProviderError.fromResponse(name, response.status, text);
+        const body: unknown = JSON.parse(text);
+        if (!isRecord(body) || !Array.isArray(body.images))
+          throw new ProviderError({
+            message: "Image response was not an image result",
+            provider: name,
+            retryable: false,
+          });
 
-      return body as AIImageResult;
-    }),
+        return body as AIImageResult;
+      }),
     name,
   };
 

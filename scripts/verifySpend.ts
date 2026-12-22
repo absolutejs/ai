@@ -14,6 +14,8 @@ import {
   streamWithAIContext,
   replicate,
   remoteImageProvider,
+  replicateImages,
+  withImageResilience,
 } from "../dist/ai/index.js";
 const db = new PGlite();
 const client = {
@@ -121,6 +123,45 @@ await assert.rejects(
   /policy/,
 );
 assert.equal(media, 1);
+let posts = 0;
+const images = withImageResilience(
+  replicateImages({
+    apiToken: "fixture",
+    fetch: async (_, init) => {
+      if (init.method !== "POST") return new Response("", { status: 503 });
+      posts++;
+      assert.equal(new Headers(init.headers).get("Cancel-After"), "600s");
+      return Response.json({
+        id: "one",
+        status: "succeeded",
+        output: "https://replicate.delivery/test.png",
+      });
+    },
+  }),
+  { baseDelayMs: 1 },
+);
+await assert.rejects(
+  run(
+    async (p) => ({
+      ...p,
+      outcome: "fulfilled",
+      actualMicros: 1,
+      evidence: p.id,
+    }),
+    () => images.generate({ model: "a/b", prompt: "test" }),
+  ),
+  /retrieve existing prediction/,
+);
+assert.equal(posts, 1);
+assert.equal(
+  (
+    await db.query(
+      "SELECT actual FROM billing_spend.attempts WHERE run_id=$1",
+      [String(id)],
+    )
+  ).rows.length,
+  1,
+);
 await db.close();
 console.log(
   "Installed spend policy, confirmed retry, lost reply, tool cap and media admission passed",

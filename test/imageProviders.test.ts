@@ -227,32 +227,19 @@ describe("geminiImages", () => {
     });
   });
 
-  test("a URL input is fetched and sent inline", async () => {
-    const { impl, seen } = fakeFetch((entry) =>
-      entry.url.startsWith("https://cdn.example")
-        ? new Response(Buffer.from("png-bytes"), {
-            headers: { "content-type": "image/png" },
-          })
-        : answer([{ inlineData: { data: PNG, mimeType: "image/png" } }]),
-    );
-    await geminiImages({ apiKey: "g", fetch: impl }).generate({
-      images: [{ url: "https://cdn.example/logo.png" }],
-      model: "gemini-nano-banana-2.1",
-      prompt: "x",
+  test("remote images cannot make the host fetch arbitrary URLs", async () => {
+    const { impl, seen } = fakeFetch(() => {
+      throw Error();
     });
-
-    expect(seen[1]?.body).toMatchObject({
-      contents: [
-        {
-          parts: [
-            { text: "x" },
-            { inlineData: { data: PNG, mimeType: "image/png" } },
-          ],
-        },
-      ],
-    });
+    await expect(
+      geminiImages({ apiKey: "g", fetch: impl }).generate({
+        images: [{ url: "https://cdn.example/a" }],
+        model: "gemini-nano-banana-2.1",
+        prompt: "x",
+      }),
+    ).rejects.toThrow();
+    expect(seen).toHaveLength(0);
   });
-
   test("a refusal says why, and is not retried", async () => {
     const { impl, seen } = fakeFetch(() =>
       json({
@@ -546,7 +533,7 @@ describe("replicateImages", () => {
       .generate({ model: "a/b", prompt: "x" })
       .catch((error: unknown) => error);
     expect((failure as ProviderError).message).toContain(
-      "failed: NSFW content detected",
+      "failed: Provider failure",
     );
 
     const controller = new AbortController();
@@ -604,7 +591,7 @@ describe("replicateVideos", () => {
     expect(result).toEqual({
       jobId: "v1",
       model: "kwaivgi/kling-v2.5-turbo-pro",
-      usage: { computeSeconds: 80, outputSeconds: 5 },
+      usage: { computeSeconds: 80 },
       videos: [
         { mediaType: "video/mp4", url: "https://replicate.delivery/v.mp4" },
       ],
@@ -712,4 +699,67 @@ describe("remote image provider and parseImageRequest", () => {
       "replicate",
     );
   });
+});
+
+import { replicate as predictionClient } from "../src/ai/replicate/client";
+test("a failed download cannot regenerate an image", async () => {
+  const { impl, seen } = fakeFetch((_, i) =>
+    i === 0
+      ? json({
+          id: "once",
+          status: "succeeded",
+          output: "https://replicate.delivery/a",
+        })
+      : new Response("", { status: 503 }),
+  );
+  await expect(
+    withImageResilience(replicateImages({ apiToken: "test", fetch: impl }), {
+      baseDelayMs: 1,
+    }).generate({ prompt: "x", model: "a/b" }),
+  ).rejects.toThrow("once");
+  expect(seen.length).toBe(2);
+});
+test("resume validates identity and rejected cancellation is visible", async () => {
+  const { impl, seen } = fakeFetch((e) =>
+    e.url.endsWith("cancel")
+      ? new Response("", { status: 400 })
+      : json({ id: "other", status: "succeeded" }),
+  );
+  const client = predictionClient({ apiToken: "test", fetch: impl });
+  await expect(
+    client.wait({
+      id: "job",
+      model: null,
+      status: "succeeded",
+      output: null,
+      predictSeconds: null,
+      error: null,
+    }),
+  ).rejects.toThrow("identity");
+  await expect(client.cancel("job")).rejects.toThrow();
+  await expect(
+    client.download("https://replicate.delivery.example/x"),
+  ).rejects.toThrow();
+  expect(seen.length).toBe(2);
+});
+test("checkpoint failure cancels and never repeats creation", async () => {
+  const { impl, seen } = fakeFetch(() =>
+    json({ id: "job", status: "processing" }),
+  );
+  const client = predictionClient({ apiToken: "test", fetch: impl });
+  await expect(
+    client.run(
+      "a/b",
+      {},
+      {
+        onUpdate: async () => {
+          throw Error("checkpoint");
+        },
+      },
+    ),
+  ).rejects.toThrow("checkpoint");
+  expect(seen.map((e) => e.url.split("/").pop())).toEqual([
+    "predictions",
+    "cancel",
+  ]);
 });
