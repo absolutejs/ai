@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "Remove the unused Linked Providers dependency without changing the AI runtime"
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.15.3"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Use Reliability’s shared durable ledger while preserving the existing AI schema, grants and result keys",
 					"symbols": [
