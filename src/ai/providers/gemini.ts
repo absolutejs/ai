@@ -1,4 +1,5 @@
-import { providerText, providerReader } from "../providerBody";
+import { providerEvents, providerEventJson } from "../sse";
+import { providerText } from "../providerBody";
 import { requestInputPreflight } from "../inputPreflight";
 import { geminiThinkingConfig } from "./reasoning";
 import type {
@@ -32,12 +33,11 @@ type GeminiConfig = {
 
 type StreamState = {
   finished?: boolean;
-  buffer: string;
+
   usage: AIUsage | undefined;
 };
 
 const DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com";
-const SSE_DATA_PREFIX_LENGTH = 6;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -353,77 +353,15 @@ const processChunk = function* (
   }
 };
 
-const processSSELine = function* (line: string, state: StreamState) {
-  const trimmed = line.trim();
-
-  if (!trimmed || !trimmed.startsWith("data: ")) {
-    return;
-  }
-
-  const data = trimmed.slice(SSE_DATA_PREFIX_LENGTH);
-
-  let parsed: Record<string, unknown>;
-
-  try {
-    parsed = JSON.parse(data);
-  } catch {
-    throw Error("Invalid provider frame");
-  }
-
-  yield* processChunk(parsed, state);
-};
-
-const processSSEBuffer = function* (lines: string[], state: StreamState) {
-  for (const line of lines) {
-    yield* processSSELine(line, state);
-  }
-};
-
-const drainReader = async function* (
-  reader: ReturnType<typeof providerReader>,
-  decoder: TextDecoder,
-  state: StreamState,
-  signal?: AbortSignal,
-) {
-  let textBuffer = "";
-
-  for (
-    let result = await reader.read();
-    !result.done && !signal?.aborted;
-    // eslint-disable-next-line no-await-in-loop
-    result = await reader.read()
-  ) {
-    textBuffer += decoder.decode(result.value, { stream: true });
-    const lines = textBuffer.split("\n");
-    textBuffer = lines.pop() ?? "";
-
-    yield* processSSEBuffer(lines, state);
-  }
-
-  if (textBuffer.trim()) {
-    yield* processSSELine(textBuffer, state);
-  }
-
-  if (!state.finished) throw Error("Incomplete provider stream");
-  yield { type: "done" as const, usage: state.usage };
-};
-
 const parseSSEStream = async function* (
   body: ReadableStream<Uint8Array>,
   signal?: AbortSignal,
 ) {
-  const reader = providerReader(body, signal);
-  const decoder = new TextDecoder("utf8", { fatal: true });
-  const state: StreamState = {
-    buffer: "",
-    usage: undefined,
-  };
-
-  try {
-    yield* drainReader(reader, decoder, state, signal);
-  } finally {
-    reader.releaseLock();
-  }
+  const state: StreamState = { usage: undefined };
+  for await (const { data } of providerEvents(body, signal, true))
+    yield* processChunk(providerEventJson(data), state);
+  if (!state.finished) throw Error("Incomplete provider stream");
+  yield { type: "done" as const, usage: state.usage };
 };
 
 const fetchGeminiStream = async function* (

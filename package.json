@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/ai",
-  "version": "0.15.3",
+  "version": "0.15.4",
   "homepage": "https://github.com/absolutejs/ai",
   "bugs": {
     "url": "https://github.com/absolutejs/ai/issues"
@@ -27,6 +27,10 @@
     ".": {
       "import": "./dist/ai/index.js",
       "types": "./dist/src/ai/index.d.ts"
+    },
+    "./sse": {
+      "import": "./dist/ai/sse.js",
+      "types": "./dist/src/ai/sse.d.ts"
     },
     "./client": {
       "import": "./dist/ai/client/index.js",
@@ -190,6 +194,9 @@
   },
   "typesVersions": {
     "*": {
+      "sse": [
+        "dist/src/ai/sse.d.ts"
+      ],
       "client": [
         "dist/src/ai/client/index.d.ts"
       ],

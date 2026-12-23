@@ -1,4 +1,5 @@
-import { providerText, providerReader } from "../providerBody";
+import { providerEvents } from "../sse";
+import { providerText } from "../providerBody";
 import { openaiSchema } from "./openaiSchema";
 import type {
   AIImageSource,
@@ -73,7 +74,6 @@ type MetadataRef = {
 };
 
 type StreamState = {
-  buffer: string;
   metadataRef: MetadataRef;
   pendingToolCalls: Map<number, PendingToolCall>;
   providerName: string;
@@ -81,7 +81,7 @@ type StreamState = {
 };
 
 const DEFAULT_BASE_URL = "https://api.openai.com";
-const SSE_DATA_PREFIX_LENGTH = 6;
+
 const DONE_SENTINEL = "[DONE]";
 const NOT_FOUND = -1;
 
@@ -657,12 +657,7 @@ const processSSELine = function* (
   pendingToolCalls: Map<number, PendingToolCall>,
   providerName: string,
 ) {
-  const trimmed = line.trim();
-  if (!trimmed || !trimmed.startsWith("data: ")) {
-    return;
-  }
-
-  const data = trimmed.slice(SSE_DATA_PREFIX_LENGTH);
+  const data = line.trim();
   if (data === DONE_SENTINEL) {
     yield* flushPendingToolCalls(pendingToolCalls);
 
@@ -795,93 +790,37 @@ const collectYieldableChunks = (
     );
 };
 
-const processSSELines = function* (
-  lines: string[],
-  pendingToolCalls: Map<number, PendingToolCall>,
-  usageRef: UsageRef,
-  metadataRef: MetadataRef,
-  providerName: string,
-) {
-  for (const line of lines) {
-    yield* collectYieldableChunks(
-      line,
-      pendingToolCalls,
-      usageRef,
-      metadataRef,
-      providerName,
-    );
-  }
-};
-
-const processStreamValue = (
-  value: Uint8Array,
-  decoder: TextDecoder,
-  state: StreamState,
-) => {
-  state.buffer += decoder.decode(value, { stream: true });
-  const lines = state.buffer.split("\n");
-  state.buffer = lines.pop() ?? "";
-
-  return lines;
-};
-
-const drainReader = async function* (
-  reader: ReturnType<typeof providerReader>,
-  decoder: TextDecoder,
-  state: StreamState,
-  signal?: AbortSignal,
-) {
-  /* eslint-disable no-await-in-loop */
-  for (
-    let result = await reader.read();
-    !result.done && !signal?.aborted;
-    result = await reader.read()
-  ) {
-    /* eslint-enable no-await-in-loop */
-    const lines = processStreamValue(result.value, decoder, state);
-    const end = lines.findIndex((line) => line.trim() === "data: [DONE]");
-    if (end >= 0) lines.length = end + 1;
-    yield* processSSELines(
-      lines,
-      state.pendingToolCalls,
-      state.usageRef,
-      state.metadataRef,
-      state.providerName,
-    );
-    if (end >= 0) return;
-  }
-  signal?.throwIfAborted();
-  if (state.buffer.trim() !== "data: [DONE]")
-    throw Error("Incomplete provider stream");
-  yield* flushPendingToolCalls(state.pendingToolCalls);
-};
-
 const parseSSEStream = async function* (
   body: ReadableStream<Uint8Array>,
   initialMetadata?: AIResponseMetadata,
   providerName = "openai",
   signal?: AbortSignal,
 ) {
-  const reader = providerReader(body, signal);
-  const decoder = new TextDecoder("utf8", { fatal: true });
   const state: StreamState = {
-    buffer: "",
     metadataRef: { current: initialMetadata },
     pendingToolCalls: new Map<number, PendingToolCall>(),
     providerName,
     usageRef: { current: undefined },
   };
 
-  try {
-    yield* drainReader(reader, decoder, state, signal);
-    yield {
-      metadata: state.metadataRef.current,
-      type: "done" as const,
-      usage: state.usageRef.current,
-    };
-  } finally {
-    reader.releaseLock();
+  for await (const { data } of providerEvents(body, signal, true)) {
+    yield* collectYieldableChunks(
+      data,
+      state.pendingToolCalls,
+      state.usageRef,
+      state.metadataRef,
+      providerName,
+    );
+    if (data.trim() === DONE_SENTINEL) {
+      yield {
+        metadata: state.metadataRef.current,
+        type: "done" as const,
+        usage: state.usageRef.current,
+      };
+      return;
+    }
   }
+  throw Error("Incomplete provider stream");
 };
 
 const fetchOpenAIStream = async function* (

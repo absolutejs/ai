@@ -1,5 +1,6 @@
+import { providerEvents, providerEventJson } from "../sse";
 import { LocalProviderValidationError } from "../errors/providerError";
-import { providerText, providerReader } from "../providerBody";
+import { providerText } from "../providerBody";
 import { requestInputPreflight } from "../inputPreflight";
 import type {
   AIChunk,
@@ -48,8 +49,6 @@ const DEFAULT_BASE_URL = "https://api.anthropic.com";
 const API_VERSION = "2023-06-01";
 const DEFAULT_MAX_TOKENS = 32000;
 const THINKING_OUTPUT_CEILING = 128_000;
-const EVENT_PREFIX_LENGTH = 7;
-const DATA_PREFIX_LENGTH = 6;
 
 const isRecord = (val: unknown): val is Record<string, unknown> =>
   typeof val === "object" && val !== null;
@@ -446,47 +445,6 @@ const buildRequestBody = (
   return body;
 };
 
-const classifyLine = (line: string) => {
-  if (line.startsWith("event: ")) {
-    return {
-      field: "event" as const,
-      value: line.slice(EVENT_PREFIX_LENGTH),
-    };
-  }
-
-  if (line.startsWith("data: ")) {
-    return {
-      field: "data" as const,
-      value: line.slice(DATA_PREFIX_LENGTH),
-    };
-  }
-
-  return undefined;
-};
-
-const applyClassified = (
-  acc: { eventData: string; eventType: string },
-  classified: { field: "event" | "data"; value: string } | undefined,
-) => {
-  if (!classified) {
-    return acc;
-  }
-
-  if (classified.field === "event") {
-    return { eventData: acc.eventData, eventType: classified.value };
-  }
-
-  return { eventData: classified.value, eventType: acc.eventType };
-};
-
-const parseEventLines = (event: string) =>
-  event
-    .split("\n")
-    .reduce((acc, line) => applyClassified(acc, classifyLine(line)), {
-      eventData: "",
-      eventType: "",
-    });
-
 const safeParse = (text: string) => {
   try {
     const result: unknown = JSON.parse(text);
@@ -634,6 +592,8 @@ const handleContentBlockStart = (
     state.currentProviderBlock =
       block && block.type !== "text" ? { ...block } : undefined;
     state.providerBlockInputJson = "";
+    if (block?.type === "text" && typeof block.text === "string" && block.text)
+      return { type: "text" as const, content: block.text };
   }
 
   return undefined;
@@ -949,26 +909,6 @@ const processEvent = (
   }
 };
 
-const processSingleEvent = (event: string, state: AnthropicSSEState) => {
-  if (!event.trim()) {
-    return undefined;
-  }
-
-  const { eventData, eventType } = parseEventLines(event);
-
-  if (!eventData) {
-    return undefined;
-  }
-
-  const parsed = tryParseJson(eventData);
-
-  if (!parsed) {
-    return undefined;
-  }
-
-  return processEvent(eventType, parsed, state);
-};
-
 // Parse and yield each event before parsing the next. A later error in the same
 // network frame must not discard usage already reported earlier in that frame.
 async function* parseSSEStream(
@@ -976,8 +916,6 @@ async function* parseSSEStream(
   providerName: string,
   signal?: AbortSignal,
 ) {
-  const reader = providerReader(body, signal);
-  const decoder = new TextDecoder("utf8", { fatal: true });
   const state: AnthropicSSEState = {
     buffer: "",
     currentToolId: "",
@@ -991,33 +929,21 @@ async function* parseSSEStream(
     providerName,
     providerBlockInputJson: "",
   };
-  try {
-    while (true) {
-      signal?.throwIfAborted();
-      // eslint-disable-next-line no-await-in-loop -- Pull and expose events in wire order.
-      const { done, value } = await reader.read();
-      if (done) throw Error("Incomplete provider stream");
-      const events = (
-        state.buffer + decoder.decode(value, { stream: true })
-      ).split("\n\n");
-      state.buffer = events.pop() ?? "";
-      for (const event of events) {
-        const chunk = processSingleEvent(event, state);
-        if (!chunk) continue;
-        if (chunk.type === "tool_input" && chunk.receivedChars === 0)
-          yield {
-            type: "tool_input_start" as const,
-            id: chunk.id,
-            name: chunk.name,
-          };
-        yield chunk;
-        if (chunk.type === "done") return;
-      }
-    }
-  } finally {
-    await reader.cancel().catch(() => undefined);
-    reader.releaseLock();
+  for await (const frame of providerEvents(body, signal)) {
+    const parsed = providerEventJson(frame.data);
+    const kind = frame.event || getString(parsed, "type");
+    const chunk = processEvent(kind, parsed, state);
+    if (!chunk) continue;
+    if (chunk.type === "tool_input" && chunk.receivedChars === 0)
+      yield {
+        type: "tool_input_start" as const,
+        id: chunk.id,
+        name: chunk.name,
+      };
+    yield chunk;
+    if (chunk.type === "done") return;
   }
+  throw Error("Incomplete provider stream");
 }
 
 const fetchAndStream = async function* (

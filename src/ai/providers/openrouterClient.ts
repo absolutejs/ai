@@ -1,4 +1,5 @@
-import { providerText, providerJson, providerReader } from "../providerBody";
+import { providerEvents, providerEventJson } from "../sse";
+import { providerText, providerJson } from "../providerBody";
 import { spendCall } from "@absolutejs/billing/spend";
 import { ProviderError } from "../errors/providerError";
 
@@ -666,37 +667,10 @@ const parseImageSSE = async function* (
   response: Response,
 ): AsyncGenerator<OpenRouterImageStreamEvent> {
   if (!response.body) throw new Error("OpenRouter image stream has no body");
-  const reader = providerReader(response.body);
-  const decoder = new TextDecoder("utf8", { fatal: true });
-  let buffer = "";
-  try {
-    for (;;) {
-      // eslint-disable-next-line no-await-in-loop
-      const result = await reader.read();
-      buffer += decoder.decode(result.value, { stream: !result.done });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-      for (const line of lines) {
-        if (!line.startsWith("data: ")) continue;
-        const data = line.slice(6);
-        if (data === "[DONE]") return;
-        try {
-          const parsed: unknown = JSON.parse(data);
-          if (parsed && typeof parsed === "object" && "type" in parsed)
-            yield parsed as OpenRouterImageStreamEvent;
-        } catch {
-          // Ignore malformed keepalive/event lines; a later valid event can continue.
-        }
-      }
-      if (result.done) break;
-    }
-    if (buffer.startsWith("data: ")) {
-      const parsed: unknown = JSON.parse(buffer.slice(6));
-      if (parsed && typeof parsed === "object" && "type" in parsed)
-        yield parsed as OpenRouterImageStreamEvent;
-    }
-  } finally {
-    reader.releaseLock();
+  for await (const { data } of providerEvents(response.body, undefined, true)) {
+    if (data.trim() === "[DONE]") return;
+    const parsed = providerEventJson(data);
+    if ("type" in parsed) yield parsed as OpenRouterImageStreamEvent;
   }
 };
 

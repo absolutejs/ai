@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "Preserve streamed text and tool choices across compact, multiline and mixed line endings, with a standalone SSE adapter for older provider clients"
+				}
+			],
+			"date": "2026-12-23",
+			"version": "0.15.4"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "Remove the unused Linked Providers dependency without changing the AI runtime"
 				}

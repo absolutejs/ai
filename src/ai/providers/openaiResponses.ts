@@ -1,4 +1,5 @@
-import { providerText, providerReader } from "../providerBody";
+import { providerEvents, providerEventJson } from "../sse";
+import { providerText } from "../providerBody";
 import { openaiSchema, isStrictCompatible } from "./openaiSchema";
 import type {
   AIProviderConfig,
@@ -48,17 +49,7 @@ type PendingFunctionCall = {
   providerData?: Record<string, unknown>;
 };
 
-type StreamState = {
-  buffer: string;
-  currentEvent: string;
-  pendingCalls: Map<string, PendingFunctionCall>;
-  usage: AIUsage | undefined;
-  providerName: string;
-};
-
 const DEFAULT_BASE_URL = "https://api.openai.com";
-const EVENT_PREFIX_LENGTH = 7;
-const DATA_PREFIX_LENGTH = 6;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -322,14 +313,6 @@ export const buildResponsesRequestBody = (
 };
 
 /* ─── SSE parsing ─── */
-
-const parseJSON = (data: string) => {
-  try {
-    return JSON.parse(data);
-  } catch {
-    return null;
-  }
-};
 
 const parseToolInput = (rawArguments: string) => {
   try {
@@ -732,107 +715,26 @@ const processSSEEvent = function* (
   }
 };
 
-const flushSSEBuffer = function* (state: StreamState) {
-  if (!state.currentEvent || !state.buffer) {
-    return;
-  }
-
-  const parsed = parseJSON(state.buffer);
-
-  if (parsed) {
-    yield* processSSEEvent(
-      state.currentEvent,
-      parsed,
-      state.pendingCalls,
-      state.providerName,
-    );
-  }
-
-  state.currentEvent = "";
-  state.buffer = "";
-};
-
-const parseSSELine = (trimmed: string, state: StreamState) => {
-  if (trimmed.startsWith("event: ")) {
-    state.currentEvent = trimmed.slice(EVENT_PREFIX_LENGTH);
-  } else if (trimmed.startsWith("data: ")) {
-    state.buffer = trimmed.slice(DATA_PREFIX_LENGTH);
-  }
-};
-
-const processSSELine = function* (line: string, state: StreamState) {
-  const trimmed = line.trim();
-
-  if (trimmed) {
-    parseSSELine(trimmed, state);
-
-    return;
-  }
-
-  yield* flushSSEBuffer(state);
-};
-
-const processSSELines = function* (lines: string[], state: StreamState) {
-  for (const line of lines) {
-    yield* processSSELine(line, state);
-  }
-};
-
-const drainReader = async function* (
-  reader: ReturnType<typeof providerReader>,
-  decoder: TextDecoder,
-  state: StreamState,
-  signal?: AbortSignal,
-) {
-  let textBuffer = "";
-
-  for (
-    let result = await reader.read();
-    !result.done && !signal?.aborted;
-    // eslint-disable-next-line no-await-in-loop
-    result = await reader.read()
-  ) {
-    textBuffer += decoder.decode(result.value, { stream: true });
-    const lines = textBuffer.split("\n");
-    textBuffer = lines.pop() ?? "";
-
-    yield* processSSELines(lines, state);
-  }
-
-  if (textBuffer.trim()) {
-    yield* processSSELines([textBuffer, ""], state);
-  }
-};
-
 const parseSSEStream = async function* (
   body: ReadableStream<Uint8Array>,
   providerName: string,
   signal?: AbortSignal,
 ) {
-  const reader = providerReader(body, signal);
-  const decoder = new TextDecoder("utf8", { fatal: true });
-  const state: StreamState = {
-    buffer: "",
-    currentEvent: "",
-    pendingCalls: new Map(),
-    usage: undefined,
-    providerName,
-  };
-
-  try {
-    for await (const chunk of drainReader(reader, decoder, state, signal)) {
+  const pendingCalls = new Map<string, PendingFunctionCall>();
+  for await (const { event, data } of providerEvents(body, signal)) {
+    const parsed = providerEventJson(data);
+    const name = event || (typeof parsed.type === "string" ? parsed.type : "");
+    for (const chunk of processSSEEvent(
+      name,
+      parsed,
+      pendingCalls,
+      providerName,
+    )) {
       yield chunk;
       if (chunk.type === "done") return;
     }
-    for (const chunk of flushSSEBuffer(state)) {
-      yield chunk;
-      if (chunk.type === "done") return;
-    }
-    signal?.throwIfAborted();
-    throw Error("Incomplete provider stream");
-  } finally {
-    reader.releaseLock();
   }
+  throw Error("Incomplete provider stream");
 };
 
 const fetchResponsesStream = async function* (

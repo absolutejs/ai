@@ -8,6 +8,7 @@ await rm(DIST, { force: true, recursive: true });
 const serverBuild = await Bun.build({
   entrypoints: [
     "src/ai/index.ts",
+    "src/ai/sse.ts",
     "src/ai/research.ts",
     "src/ai/health.ts",
     "src/ai/client/index.ts",
