@@ -4,6 +4,7 @@ Standalone AI runtime and provider package extracted from AbsoluteJS.
 
 This package currently focuses on generic AI/chat/provider functionality.
 RAG remains a separate package.
+
 ## Migrating to 0.15
 
 Classify every tool, including code-mode bridges. Use `execution: "read-only"` only when repeated reads are safe. The untrusted wrapper and code-mode bridges only accept reads. Rebuild mutating bridges as top-level tools. Never let a model choose the classification or supply a grant.
@@ -11,7 +12,7 @@ Classify every tool, including code-mode bridges. Use `execution: "read-only"` o
 For writes, install `AI_TOOL_SCHEMA_SQL` on PostgreSQL before enabling traffic. Keep the tables and review records across restarts. Bind one ledger to the authenticated tenant and account. Supply a Reliability transaction runner and protected, durable object storage implementing `save(key, output)` and `load(key)` with exact JSON round trips, access control and encryption. Results have an 8 MiB JSON limit.
 
 ```ts
-const ledger = createPostgresToolLedger({ runner, tenant, account, results })
+const ledger = createPostgresToolLedger({ runner, tenant, account, results });
 const tools = {
   submit: {
     execution: "side-effect" as const,
@@ -21,9 +22,9 @@ const tools = {
     authorize: async ({ name, input, signal }) =>
       approvals.requireExact({ tenant, account, name, input, signal }),
     handler: async (input, context) =>
-      orders.submit(input, context.idempotencyKey, context.signal)
-  }
-} satisfies AIToolMap
+      orders.submit(input, context.idempotencyKey, context.signal),
+  },
+} satisfies AIToolMap;
 ```
 
 The host validates identity and the exact operation in a pure authorization check. Return tenant, account, a stable businessKey, a one-time authorizationId and expiresAt in Unix milliseconds. Reuse the business key across turns and restarts. Include a semantic version when changing handler meaning. Forward the ledger's stable idempotency key downstream. Paid tools still require separate Billing admission.
@@ -32,6 +33,39 @@ Use ledger.pending() to inspect uncertain operations. Fence the original worker 
 
 The four tool loops reject conflicting batches, reuse completed calls and require a completed provider turn. Custom providers must emit done only after verified completion and honor AbortSignal. Stream limits are 16 MiB total, 4 MiB per line and 65,536 newline records. Handle sanitized failures and cancellation without retrying ambiguous work.
 
+## AI for your app's visitors (`/app`)
+
+`createAppAI` keeps a stranger or a bug from spending your money: the app has a
+daily limit in dollars, and each person a number of messages a day. Both are
+kept in the app's PostgreSQL, so they hold across restarts and servers.
+
+```ts
+import { anthropic } from "@absolutejs/ai/anthropic";
+import { AppAILimitError, createAppAI } from "@absolutejs/ai/app";
+
+const ai = createAppAI({
+  connectionString: process.env.DATABASE_URL!,
+  dailyDollars: 5,
+  model: {
+    id: "claude-haiku-5-5",
+    inputDollarsPerMillion: 0.1,
+    outputDollarsPerMillion: 0.5,
+  },
+  perPersonPerDay: 30,
+  provider: anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! }),
+});
+
+for await (const text of ai.stream({ messages, person: user.id })) send(text);
+```
+
+`person` is the signed-in user's id, never something the browser sent. An
+`AppAILimitError` says which limit was reached, in words you can show. `answer`
+gives the whole text at once, and `run` counts any other call from this package
+that you make with the provider it hands you. An answer stopped halfway counts
+as the most it could have cost.
+
+It is for one app. A host that sells AI to several customers needs a
+`withSpendRun` of its own.
 
 ## Validated UI cards
 
@@ -619,9 +653,7 @@ funding changes it to Continue research. Completed work offers View results;
 uncertain work offers Check status, never replay. The host persists the work ID,
 polls or subscribes to actual progress, and binds actions to authenticated routes.
 
-
 `streamWithProviderFallback` accepts approved model IDs, an individually metered `stream(model)` callback, and an optional `onFallback` hook. It never restarts after a chunk or caller cancellation. `ProviderError.billingUnavailable` identifies provider billing failures; `notSent` identifies requests blocked locally. Billing suppression is scoped to the configured provider instance, with a five-minute probe interval.
-
 
 ### Recovery across approved providers
 
@@ -688,13 +720,13 @@ app.use(await healthPlugin({ checker }));
 A process that has not called a provider yet passes; a check fails on what
 happened.
 
-| Check | Audience | When it fails |
-| --- | --- | --- |
-| `ai_providers` | public | a provider the app calls refuses the key (401), lacks permission (403), does not have the model (404) or the account is out of credit, at once and until a request works; its status page reports it down; or its breaker opened. Any failed request warns. A provider the app falls back from, or one listed in `backupProviders`, warns instead. The app's own malformed or oversized request never counts |
-| `ai_status_pages` | team | `startProviderStatusMonitor` stopped reading (3 missed polls); a status page that cannot be read warns |
-| `ai_turns` | team | 3 streamed turns in a row failed for reasons other than the provider (a tool or hook that threw); an `onFinish` that throws warns |
-| `ai_conversation_store` | public | the `aiChat` plugin's store failed 3 calls in a row |
-| `ai_media` | public | an image or video provider refuses the key or credit, or failed 3 in a row. Prompts the provider refuses do not count |
+| Check                   | Audience | When it fails                                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ai_providers`          | public   | a provider the app calls refuses the key (401), lacks permission (403), does not have the model (404) or the account is out of credit, at once and until a request works; its status page reports it down; or its breaker opened. Any failed request warns. A provider the app falls back from, or one listed in `backupProviders`, warns instead. The app's own malformed or oversized request never counts |
+| `ai_status_pages`       | team     | `startProviderStatusMonitor` stopped reading (3 missed polls); a status page that cannot be read warns                                                                                                                                                                                                                                                                                                       |
+| `ai_turns`              | team     | 3 streamed turns in a row failed for reasons other than the provider (a tool or hook that threw); an `onFinish` that throws warns                                                                                                                                                                                                                                                                            |
+| `ai_conversation_store` | public   | the `aiChat` plugin's store failed 3 calls in a row                                                                                                                                                                                                                                                                                                                                                          |
+| `ai_media`              | public   | an image or video provider refuses the key or credit, or failed 3 in a row. Prompts the provider refuses do not count                                                                                                                                                                                                                                                                                        |
 
 Options: `title`, `group`, `windowMs` (default 5 min), `failAfter` (default
 3), `graceMs` (default 2 min: a failing check passes while the app starts,
