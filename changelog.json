@@ -6,6 +6,19 @@
 			"changes": [
 				{
 					"kind": "fixed",
+					"summary": "Read long answers from providers that send one token per event to their end",
+					"symbols": [
+						"remoteProvider"
+					]
+				}
+			],
+			"date": "2026-12-27",
+			"version": "0.16.5"
+		},
+		{
+			"changes": [
+				{
+					"kind": "fixed",
 					"summary": "Show a refusal the host marked as public for images too",
 					"symbols": [
 						"remoteImageProvider"

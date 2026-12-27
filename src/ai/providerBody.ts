@@ -1,4 +1,9 @@
 import { mediaBody } from "./mediaBody";
+// Vendors often send one token an event, and an event is two or three lines: a
+// 32,000-token answer passes 90,000. This only stops a flood of empty lines;
+// the byte limit is what bounds an answer.
+const MAX_STREAM_LINES = 1_048_576;
+
 export async function providerText(
   response: Response,
   max = response.ok ? 16777216 : 65536,
@@ -41,7 +46,7 @@ export function providerReader(
             line = 0;
             records++;
           } else line++;
-          if (line > 4194304 || records > 65536)
+          if (line > 4194304 || records > MAX_STREAM_LINES)
             throw Error("Provider stream exceeds record limit");
         }
       }
