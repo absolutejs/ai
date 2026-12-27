@@ -82,8 +82,8 @@ const estimatedUsage = (
 
 /**
  * The provider with every stream measured once, however it ends: finished,
- * failed, or stopped by the reader. `settle` runs before the stream closes,
- * so the next request's credit check sees what this one cost.
+ * failed, or stopped by the reader. `settle` runs before the last chunk is
+ * released, so the next request's credit check sees what this one cost.
  *
  * A stopped answer never gets the provider's final usage. It is measured from
  * the provider's last report and what was received, never as nothing. A
@@ -104,15 +104,10 @@ export const meterProviderStream = (
       stopReason: "incomplete",
       toolCalls: 0,
     };
-    try {
-      for await (const chunk of provider.stream(params)) {
-        count(tally, chunk);
-        yield chunk;
-      }
-    } catch (error) {
-      tally.stopReason = "error";
-      throw error;
-    } finally {
+    let measured = false;
+    const measure = async () => {
+      if (measured) return;
+      measured = true;
       const refused =
         tally.stopReason === "error" &&
         tally.outputCharacters === 0 &&
@@ -130,5 +125,18 @@ export const meterProviderStream = (
         },
         params,
       );
+    };
+    try {
+      for await (const chunk of provider.stream(params)) {
+        count(tally, chunk);
+        // A reader may stop at this chunk and send its next request at once.
+        if (chunk.type === "done") await measure();
+        yield chunk;
+      }
+    } catch (error) {
+      tally.stopReason = "error";
+      throw error;
+    } finally {
+      await measure();
     }
   });

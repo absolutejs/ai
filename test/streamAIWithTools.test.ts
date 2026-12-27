@@ -206,6 +206,55 @@ describe("streamAIWithTools", () => {
     expect(results[1].result).toContain("unknown tool");
   });
 
+  test("runs an approved action again when the model repeats it", async () => {
+    const click = (id: string): AIChunk[] => [
+      { id, input: { target: "Next" }, name: "click", type: "tool_use" },
+      { type: "done" },
+    ];
+    const { provider } = scriptedProvider([
+      click("one"),
+      click("two"),
+      [{ content: "finished", type: "text" }, { type: "done" }],
+    ]);
+    const steps: string[] = [];
+    let step = 0;
+    const events = [];
+    for await (const event of streamAIWithTools({
+      maxTurns: 5,
+      messages: [{ content: "go", role: "user" }],
+      model: "fixture",
+      provider,
+      tools: {
+        click: {
+          authorize: async () => {
+            step += 1;
+            return {
+              account: "browser",
+              authorizationId: `step-${step}`,
+              businessKey: `step-${step}`,
+              expiresAt: Date.now() + 1_000,
+              tenant: "host",
+            };
+          },
+          description: "Click",
+          execution: "side-effect",
+          handler: () => "clicked",
+          input: { type: "object" },
+          ledger: {
+            durable: true,
+            execute: async ({ approval }, run) => {
+              steps.push(approval.businessKey);
+              return run(approval.businessKey);
+            },
+          },
+        },
+      },
+    }))
+      events.push(event);
+    expect(steps).toEqual(["step-1", "step-2"]);
+    expect(events.at(-1)).toMatchObject({ text: "finished", type: "done" });
+  });
+
   test("breaks the loop when the model repeats an identical call", async () => {
     const repeatTurn: AIChunk[] = [
       { id: "t1", input: { q: "same" }, name: "lookup", type: "tool_use" },

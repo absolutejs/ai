@@ -5,6 +5,26 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "Run an approved action again when the model repeats it, instead of ending the job",
+					"symbols": [
+						"streamAIWithTools"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "Settle a finished answer before its last chunk is released, so the reader's next request sees the charge",
+					"symbols": [
+						"meterProviderStream"
+					]
+				}
+			],
+			"date": "2026-12-27",
+			"version": "0.16.2"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Read what the provider reported for an approved request, its final usage or its refusal, from the spend lookup",
 					"symbols": [
