@@ -9,6 +9,7 @@ import type {
   AIProviderStreamParams,
 } from "../../types/ai";
 import { ProviderError } from "./errors/providerError";
+import { PUBLIC_MESSAGE_LENGTH, remoteRefusal } from "./errors/remoteRefusal";
 
 export type ProviderProxyStreamParams = Omit<
   AIProviderStreamParams,
@@ -94,7 +95,6 @@ const encodeEvent = (event: string, data: unknown) =>
   encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
 const FAILED = "Remote provider stream failed";
-const PUBLIC_MESSAGE_LENGTH = 500;
 const errorPayload = (
   error: unknown,
   publicMessage?: ProviderProxyResponseOptions["publicMessage"],
@@ -228,40 +228,16 @@ export const createProviderProxyResponse = async (
   );
 };
 
-/** What the host marked as its own words for the reader, in a refusal sent
- * before any answer began. Anything unmarked stays private. */
-const publicRefusal = (body: string) => {
-  try {
-    const parsed: unknown = JSON.parse(body);
-    if (!parsed || typeof parsed !== "object") return null;
-    const { message, type, ...rest } = parsed as Record<string, unknown>;
-    if (rest.public !== true || typeof message !== "string" || !message)
-      return null;
-    return {
-      message: message.slice(0, PUBLIC_MESSAGE_LENGTH),
-      type: typeof type === "string" ? type : null,
-    };
-  } catch {
-    return null;
-  }
-};
-
 const parseRemoteStream = async function* (
   response: Response,
   signal?: AbortSignal,
 ): AsyncGenerator<AIChunk> {
   if (!response.ok) {
-    const body = await providerText(response);
-    const refused = ProviderError.fromResponse("remote", response.status, body);
-    const said = publicRefusal(body);
-    if (!said) throw refused;
-    throw new ProviderError({
-      message: said.message,
-      provider: "remote",
-      retryable: refused.retryable,
-      status: response.status,
-      type: said.type,
-    });
+    throw remoteRefusal(
+      "remote",
+      response.status,
+      await providerText(response),
+    );
   }
   if (!response.body)
     throw new ProviderError({

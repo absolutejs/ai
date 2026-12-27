@@ -2,6 +2,7 @@ import { mediaBody, deadline } from "../mediaBody";
 import { spendCall } from "@absolutejs/billing/spend";
 import { recordImageProvider } from "../mediaHealth";
 import { ProviderError } from "../errors/providerError";
+import { remoteRefusal } from "../errors/remoteRefusal";
 import { isRecord } from "./shared";
 import type {
   AIImageInput,
@@ -64,8 +65,7 @@ export const remoteImageProvider = (
           });
         }
         const text = (await mediaBody(response)).toString();
-        if (!response.ok)
-          throw ProviderError.fromResponse(name, response.status, text);
+        if (!response.ok) throw remoteRefusal(name, response.status, text);
         const body: unknown = JSON.parse(text);
         if (!isRecord(body) || !Array.isArray(body.images))
           throw new ProviderError({
