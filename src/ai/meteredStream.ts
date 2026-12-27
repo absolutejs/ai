@@ -4,7 +4,7 @@ import type {
   AIProviderStreamParams,
   AIUsage,
 } from "../../types/ai";
-import { delegateLike } from "./spend";
+import { relayProvider } from "./spend";
 
 /** A rough, provider-neutral token count: about four characters each. */
 const CHARACTERS_PER_TOKEN = 4;
@@ -97,41 +97,38 @@ export const meterProviderStream = (
   ) => Promise<void>,
   { now = Date.now }: MeterStreamOptions = {},
 ): AIProviderConfig =>
-  delegateLike(provider, {
-    ...provider,
-    stream: async function* (params) {
-      const startedAt = now();
-      const tally: Tally = {
-        outputCharacters: 0,
-        stopReason: "incomplete",
-        toolCalls: 0,
-      };
-      try {
-        for await (const chunk of provider.stream(params)) {
-          count(tally, chunk);
-          yield chunk;
-        }
-      } catch (error) {
-        tally.stopReason = "error";
-        throw error;
-      } finally {
-        const refused =
-          tally.stopReason === "error" &&
-          tally.outputCharacters === 0 &&
-          !tally.final &&
-          !tally.snapshot;
-        await settle(
-          {
-            durationMs: now() - startedAt,
-            estimated: !tally.final && !refused,
-            stopReason: tally.stopReason,
-            toolCalls: tally.toolCalls,
-            usage: refused
-              ? { inputTokens: 0, outputTokens: 0 }
-              : (tally.final ?? estimatedUsage(tally, params)),
-          },
-          params,
-        );
+  relayProvider(provider, async function* (params) {
+    const startedAt = now();
+    const tally: Tally = {
+      outputCharacters: 0,
+      stopReason: "incomplete",
+      toolCalls: 0,
+    };
+    try {
+      for await (const chunk of provider.stream(params)) {
+        count(tally, chunk);
+        yield chunk;
       }
-    },
+    } catch (error) {
+      tally.stopReason = "error";
+      throw error;
+    } finally {
+      const refused =
+        tally.stopReason === "error" &&
+        tally.outputCharacters === 0 &&
+        !tally.final &&
+        !tally.snapshot;
+      await settle(
+        {
+          durationMs: now() - startedAt,
+          estimated: !tally.final && !refused,
+          stopReason: tally.stopReason,
+          toolCalls: tally.toolCalls,
+          usage: refused
+            ? { inputTokens: 0, outputTokens: 0 }
+            : (tally.final ?? estimatedUsage(tally, params)),
+        },
+        params,
+      );
+    }
   });

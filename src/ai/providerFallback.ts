@@ -1,4 +1,5 @@
 import { spendStream } from "@absolutejs/billing/spend";
+import { receipted } from "./providerReceipt";
 import type { AIChunk } from "../../types/ai";
 import { isProviderError } from "./errors/providerError";
 import { describeAIError, recordAIHealth } from "./healthLog";
@@ -141,7 +142,7 @@ export function streamWithProviderFallback(
     stream: (model) =>
       spendStream(
         { kind: "text", route: "fallback", input: { model } },
-        () => options.stream(model),
+        () => receipted(options.stream(model)),
         (chunk) => chunk.type === "done",
       ),
   });

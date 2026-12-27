@@ -179,6 +179,8 @@ export const geminiImages = (
           method: "POST",
           signal: request.signal,
         },
+        // One image a request; a draft or a refusal is still billed.
+        (body) => geminiImageUsage(body.usageMetadata, 1),
       ),
       request,
     );

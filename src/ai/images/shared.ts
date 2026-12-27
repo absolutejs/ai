@@ -1,6 +1,7 @@
 import { mediaBody, deadline } from "../mediaBody";
 import { spendCall } from "@absolutejs/billing/spend";
 import { ProviderError } from "../errors/providerError";
+import { recordReceipt, recordRefusal } from "../providerReceipt";
 import type { AIImageInput, AIImageMediaType, AIImageUsage } from "./types";
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -75,6 +76,7 @@ export const requestJson = async (
   fetchImpl: typeof globalThis.fetch,
   url: string,
   init: RequestInit,
+  usageOf?: (body: Record<string, unknown>) => AIImageUsage,
 ) => {
   return spendCall(
     { kind: "image", route: provider, input: { body: init.body } },
@@ -96,11 +98,27 @@ export const requestJson = async (
         });
       }
       const body = (await mediaBody(response)).toString();
-      if (!response.ok)
-        throw ProviderError.fromResponse(provider, response.status, body);
+      if (!response.ok) {
+        const refused = ProviderError.fromResponse(
+          provider,
+          response.status,
+          body,
+        );
+        recordRefusal(refused);
+        throw refused;
+      }
       try {
         const parsed: unknown = JSON.parse(body);
-        if (isRecord(parsed)) return parsed;
+        if (isRecord(parsed)) {
+          if (usageOf)
+            recordReceipt({
+              kind: "image",
+              outcome: "fulfilled",
+              usage: usageOf(parsed),
+            });
+
+          return parsed;
+        }
       } catch {
         /* Reported below. */
       }

@@ -1,5 +1,6 @@
 import { providerText, providerReader } from "./providerBody";
 import { spendStream } from "@absolutejs/billing/spend";
+import { receipted } from "./providerReceipt";
 import { delegates } from "./spend";
 import { dispatch } from "./spend";
 import type {
@@ -24,6 +25,10 @@ export type ProviderProxyResponseOptions = {
   headers?: HeadersInit;
   heartbeatMs?: number;
   onError?: (error: unknown) => void | Promise<void>;
+  /** What the reader may be told about a failure, in the host's own words.
+   *  Without it, or when it returns nothing, they get a fixed sentence. Never
+   *  return a provider's text: it can echo the request or name your account. */
+  publicMessage?: (error: unknown) => string | undefined;
   signal?: AbortSignal;
 };
 
@@ -88,13 +93,20 @@ export const parseProviderProxyParams = (
 const encodeEvent = (event: string, data: unknown) =>
   encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
-const errorPayload = (error: unknown) => {
+const FAILED = "Remote provider stream failed";
+const PUBLIC_MESSAGE_LENGTH = 500;
+const errorPayload = (
+  error: unknown,
+  publicMessage?: ProviderProxyResponseOptions["publicMessage"],
+) => {
+  const said = publicMessage?.(error)?.slice(0, PUBLIC_MESSAGE_LENGTH);
   const providerError =
     error instanceof ProviderError
       ? error
       : ProviderError.from(error, "remote");
   return {
-    message: "Remote provider stream failed",
+    message: said || FAILED,
+    ...(said ? { public: true } : {}),
     provider: "remote",
     retryable: providerError.retryable,
     notSent: providerError.notSent,
@@ -108,6 +120,7 @@ const streamResponseBody = (
   heartbeatMs: number,
   onError?: (error: unknown) => void | Promise<void>,
   onCancel?: (reason: unknown) => void,
+  publicMessage?: ProviderProxyResponseOptions["publicMessage"],
 ): ReadableStream<Uint8Array> => {
   let closed = false;
 
@@ -158,7 +171,10 @@ const streamResponseBody = (
       } catch (error) {
         if (closed) return;
         await onError?.(error);
-        send(controller, encodeEvent("error", errorPayload(error)));
+        send(
+          controller,
+          encodeEvent("error", errorPayload(error, publicMessage)),
+        );
       } finally {
         await iterator.return?.();
         if (!closed) {
@@ -199,6 +215,7 @@ export const createProviderProxyResponse = async (
       options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS,
       options.onError,
       (reason) => disconnectController.abort(reason),
+      options.publicMessage,
     ),
     {
       headers: {
@@ -253,16 +270,23 @@ const parseRemoteStream = async function* (
           | {
               message?: string;
               provider?: string;
+              public?: boolean;
               retryable?: boolean;
               notSent?: boolean;
               status?: number | null;
               type?: string | null;
             };
         if (event === "error") {
+          const said =
+            "public" in parsed &&
+            parsed.public === true &&
+            typeof parsed.message === "string"
+              ? parsed.message.slice(0, PUBLIC_MESSAGE_LENGTH)
+              : null;
           throw new ProviderError({
-            message: "Remote provider stream failed",
+            message: said || FAILED,
             provider: "remote",
-            metadata: {},
+            ...(said ? {} : { metadata: {} }),
             retryable:
               "retryable" in parsed && typeof parsed.retryable === "boolean"
                 ? parsed.retryable
@@ -299,23 +323,26 @@ export const remoteProvider = (
     stream: (params) =>
       spendStream(
         { kind: "text", route: "remote", input: params },
-        async function* () {
-          const headers =
-            typeof config.headers === "function"
-              ? await config.headers()
-              : config.headers;
-          const response = await (config.fetch ?? fetch)(config.url, {
-            redirect: "error",
-            body: JSON.stringify(wireParams(params)),
-            headers: {
-              "content-type": "application/json",
-              ...Object.fromEntries(new Headers(headers)),
-            },
-            method: "POST",
-            signal: params.signal,
-          });
-          yield* parseRemoteStream(response, params.signal);
-        },
+        () =>
+          receipted(
+            (async function* () {
+              const headers =
+                typeof config.headers === "function"
+                  ? await config.headers()
+                  : config.headers;
+              const response = await (config.fetch ?? fetch)(config.url, {
+                redirect: "error",
+                body: JSON.stringify(wireParams(params)),
+                headers: {
+                  "content-type": "application/json",
+                  ...Object.fromEntries(new Headers(headers)),
+                },
+                method: "POST",
+                signal: params.signal,
+              });
+              yield* parseRemoteStream(response, params.signal);
+            })(),
+          ),
         (item) => item.type === "done",
       ),
   });
