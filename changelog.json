@@ -6,6 +6,26 @@
 			"changes": [
 				{
 					"kind": "fixed",
+					"summary": "End an OpenAI answer normally when it reaches its output limit, instead of failing it",
+					"symbols": [
+						"openaiResponses"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "Show a refusal the host marked as public, sent before an answer begins",
+					"symbols": [
+						"remoteProvider"
+					]
+				}
+			],
+			"date": "2026-12-27",
+			"version": "0.16.3"
+		},
+		{
+			"changes": [
+				{
+					"kind": "fixed",
 					"summary": "Run an approved action again when the model repeats it, instead of ending the job",
 					"symbols": [
 						"streamAIWithTools"

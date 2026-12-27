@@ -576,7 +576,17 @@ const extractCitationsFromOutput = function* (
   }
 };
 
-const processCompleted = function* (parsed: Record<string, unknown>) {
+/** An answer cut at the output limit it was given. It is finished, billed and
+ * usable up to there. Any other incomplete answer is a failure. */
+const reachedOutputLimit = ({ response }: Record<string, unknown>) =>
+  isRecord(response) &&
+  isRecord(response.incomplete_details) &&
+  response.incomplete_details.reason === "max_output_tokens";
+
+const processCompleted = function* (
+  parsed: Record<string, unknown>,
+  stopReason?: string,
+) {
   if (!isRecord(parsed.response)) {
     yield { type: "done" as const, usage: undefined };
 
@@ -595,7 +605,12 @@ const processCompleted = function* (parsed: Record<string, unknown>) {
     yield* extractImageFromOutput(response.output);
   }
 
-  yield { metadata, type: "done" as const, usage };
+  yield {
+    metadata,
+    type: "done" as const,
+    usage,
+    ...(stopReason ? { stopReason } : {}),
+  };
 };
 
 const responseFailure = (
@@ -700,6 +715,10 @@ const processSSEEvent = function* (
     case "response.incomplete":
     case "response.error":
     case "error": {
+      if (eventType === "response.incomplete" && reachedOutputLimit(parsed)) {
+        yield* processCompleted(parsed, "max_tokens");
+        break;
+      }
       if (isRecord(parsed.response)) {
         const usage = extractUsage(parsed.response);
         if (usage)
