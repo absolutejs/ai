@@ -11,6 +11,7 @@ const serverBuild = await Bun.build({
     "src/ai/sse.ts",
     "src/ai/research.ts",
     "src/ai/health.ts",
+    "src/ai/app.ts",
     "src/ai/client/index.ts",
     "src/ai/providers/anthropic.ts",
     "src/ai/providers/gemini.ts",

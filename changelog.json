@@ -5,6 +5,19 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Give an app's visitors AI within a daily limit in dollars and a number of messages for each person",
+					"symbols": [
+						"createAppAI"
+					]
+				}
+			],
+			"date": "2026-12-27",
+			"version": "0.16.6"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Read long answers from providers that send one token per event to their end",
 					"symbols": [

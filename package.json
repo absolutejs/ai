@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/ai",
-  "version": "0.16.5",
+  "version": "0.16.6",
   "homepage": "https://github.com/absolutejs/ai",
   "bugs": {
     "url": "https://github.com/absolutejs/ai/issues"
@@ -103,6 +103,10 @@
     "./models": {
       "import": "./dist/ai/models/index.js",
       "types": "./dist/src/ai/models/index.d.ts"
+    },
+    "./app": {
+      "types": "./dist/src/ai/app.d.ts",
+      "import": "./dist/ai/app.js"
     },
     "./health": {
       "types": "./dist/src/ai/health.d.ts",
