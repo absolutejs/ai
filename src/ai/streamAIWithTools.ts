@@ -291,12 +291,17 @@ export const streamAIWithTools = async function* (
     }
 
     // Stop when the model answered without tools, the caller aborted, or every
-    // requested call is an exact repeat of one already executed (a stuck model
-    // would otherwise loop forever).
+    // requested call repeats a lookup already made (a stuck model would
+    // otherwise loop until maxTurns). An action is approved each time, and the
+    // same one twice is ordinary: two clicks on "Next".
     await runner.prepare(pending);
     const allRepeats =
       pending.length > 0 &&
-      pending.every((call) => executedKeys.has(toolCallKey(call)));
+      pending.every(
+        (call) =>
+          tools?.[call.name]?.execution !== "side-effect" &&
+          executedKeys.has(toolCallKey(call)),
+      );
     const finished =
       pending.length === 0 || allRepeats || base.signal?.aborted === true;
     if (finished) break;

@@ -139,3 +139,19 @@ test("a request refused before anything was produced costs nothing", async () =>
     usage: { inputTokens: 0, outputTokens: 0 },
   });
 });
+
+test("a finished answer is settled before its last chunk is released, once", async () => {
+  const order: string[] = [];
+  const metered = meterProviderStream(
+    chunks(
+      { content: "ok", type: "text" },
+      { type: "done", usage: { inputTokens: 1, outputTokens: 1 } },
+    ),
+    async () => {
+      await Bun.sleep(1);
+      order.push("settled");
+    },
+  );
+  for await (const chunk of metered.stream(params)) order.push(chunk.type);
+  expect(order).toEqual(["text", "settled", "done"]);
+});
