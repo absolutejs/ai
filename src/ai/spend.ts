@@ -22,6 +22,14 @@ export function delegates(provider: AIProviderConfig) {
   Object.defineProperty(provider.stream, delegated, { value: true });
   return provider;
 }
+/** A wrapper that only relays `source` spends exactly when `source` does: one
+ *  request must never be admitted twice. */
+export function delegateLike(
+  source: AIProviderConfig,
+  wrapper: AIProviderConfig,
+) {
+  return Reflect.get(source.stream, delegated) ? delegates(wrapper) : wrapper;
+}
 export function dispatch(
   provider: AIProviderConfig,
   params: AIProviderStreamParams,

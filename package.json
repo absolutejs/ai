@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/ai",
-  "version": "0.15.4",
+  "version": "0.16.0",
   "homepage": "https://github.com/absolutejs/ai",
   "bugs": {
     "url": "https://github.com/absolutejs/ai/issues"
@@ -120,7 +120,7 @@
     "./manifest.json": "./manifest.json"
   },
   "dependencies": {
-    "@absolutejs/billing": "0.27.0",
+    "@absolutejs/billing": "^0.28.0",
     "@absolutejs/reliability": "0.2.3",
     "@absolutejs/search": "^0.5.2",
     "@openrouter/sdk": "^1.2.47"
