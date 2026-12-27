@@ -24,12 +24,14 @@ import { providerReceipt } from "./providerReceipt";
 import { relayProvider } from "./spend";
 import { streamAIWithTools } from "./streamAIWithTools";
 
-const SCHEMA = "absolute_ai_spend";
+/* Beside the app's own tables: in a shared database an app may not create a
+ * schema. */
+const SPEND_TABLES = { prefix: "absolute_ai_spend" };
 const SCHEMA_LOCK = "absolutejs.ai.app-schema";
 
 /** The tables an app's AI use is counted in. Safe to apply again. */
 export const APP_AI_SCHEMA_SQL =
-  spendSchemaSql(SCHEMA) +
+  spendSchemaSql(SPEND_TABLES) +
   `
 CREATE TABLE IF NOT EXISTS absolute_ai_app_use(day text NOT NULL, person text NOT NULL, used integer NOT NULL, PRIMARY KEY(day, person));
 `;
@@ -266,7 +268,7 @@ export const createAppAI = (options: {
       await settleAbandonedSpendRuns(
         client,
         { actor: "app-ai", olderThanMs: ABANDONED_MS },
-        SCHEMA,
+        SPEND_TABLES,
       );
     })().catch((error: unknown) => {
       ready = undefined;
@@ -281,7 +283,7 @@ export const createAppAI = (options: {
   const openToday = async () => {
     const period = `${dayOf(Date.now())}:${dailyMicros}`;
     if (openedPeriod === period) return period;
-    await createProviderBudget(client, SCHEMA).configure({
+    await createProviderBudget(client, SPEND_TABLES).configure({
       maxMicros: dailyMicros,
       maxRequests: 1_000_000,
       period,
@@ -366,7 +368,7 @@ export const createAppAI = (options: {
           maxRequests: maxTurns + 1,
           period,
           runId,
-          schema: SCHEMA,
+          schema: SPEND_TABLES,
           scope: "app",
           withoutEvidence: "charge-maximum",
         },
