@@ -3,6 +3,7 @@ import {
   spendStream,
   requireSpendRun,
 } from "@absolutejs/billing/spend";
+import { receipted } from "./providerReceipt";
 import type { AIProviderConfig, AIProviderStreamParams } from "../../types/ai";
 
 // Provider subpaths are separate bundles. Mark the actual dispatch function,
@@ -22,12 +23,18 @@ export function delegates(provider: AIProviderConfig) {
   Object.defineProperty(provider.stream, delegated, { value: true });
   return provider;
 }
-/** A wrapper that only relays `source` spends exactly when `source` does: one
- *  request must never be admitted twice. */
-export function delegateLike(
+/**
+ * `source` with its stream wrapped, for a host that measures, logs or rewrites
+ * failures on the way through. `stream` must get its answer from `source`
+ * alone: the request is then approved once, where `source` sends it. Spreading
+ * a provider and replacing `stream` by hand has it approved a second time.
+ */
+export function relayProvider(
   source: AIProviderConfig,
-  wrapper: AIProviderConfig,
-) {
+  stream: AIProviderConfig["stream"],
+): AIProviderConfig {
+  const wrapper = { ...source, stream };
+
   return Reflect.get(source.stream, delegated) ? delegates(wrapper) : wrapper;
 }
 export function dispatch(
@@ -39,7 +46,7 @@ export function dispatch(
   if (Reflect.get(provider.stream, delegated)) return provider.stream(params);
   return spendStream(
     { kind: "text", route, input: params },
-    () => provider.stream(params),
+    () => receipted(provider.stream(params)),
     (item) => item.type === "done",
   );
 }

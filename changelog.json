@@ -5,6 +5,36 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Read what the provider reported for an approved request, its final usage or its refusal, from the spend lookup",
+					"symbols": [
+						"providerReceipt",
+						"ProviderReceipt"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "Tell a proxied reader why a request failed, in the host's own words",
+					"symbols": [
+						"createProviderProxyResponse",
+						"ProviderProxyResponseOptions",
+						"remoteProvider"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "Wrap a provider's stream without having its request approved twice",
+					"symbols": [
+						"relayProvider"
+					]
+				}
+			],
+			"date": "2026-12-27",
+			"version": "0.16.1"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "Accept any Billing 0.28 release, so an app and its AI packages share one copy"
 				},

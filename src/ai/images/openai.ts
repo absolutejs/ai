@@ -80,6 +80,9 @@ export const openaiImageUsage = (
   };
 };
 
+const usageOfBody = (body: Record<string, unknown>) =>
+  openaiImageUsage(body.usage, Array.isArray(body.data) ? body.data.length : 0);
+
 export const parseOpenAIImageResponse = (
   body: Record<string, unknown>,
   request: AIImageRequest,
@@ -180,13 +183,14 @@ export const openaiImages = (
             method: "POST",
             signal: request.signal,
           },
+          usageOfBody,
         );
 
         return parseOpenAIImageResponse(body, request);
       }
       const url = `${baseUrl}/images/edits`;
       try {
-        const body = await requestJson(PROVIDER, fetchImpl, url, {
+        const init = {
           body: JSON.stringify({
             ...commonFields(request),
             images: (request.images ?? []).map((image) => ({
@@ -199,17 +203,31 @@ export const openaiImages = (
           headers: { ...authorization, "content-type": "application/json" },
           method: "POST",
           signal: request.signal,
-        });
+        };
+        const body = await requestJson(
+          PROVIDER,
+          fetchImpl,
+          url,
+          init,
+          usageOfBody,
+        );
 
         return parseOpenAIImageResponse(body, request);
       } catch (error) {
         if (!wantsMultipart(error)) throw error;
-        const body = await requestJson(PROVIDER, fetchImpl, url, {
+        const form = {
           body: await editForm(request, fetchImpl),
           headers: authorization,
           method: "POST",
           signal: request.signal,
-        });
+        };
+        const body = await requestJson(
+          PROVIDER,
+          fetchImpl,
+          url,
+          form,
+          usageOfBody,
+        );
 
         return parseOpenAIImageResponse(body, request);
       }

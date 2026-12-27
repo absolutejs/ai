@@ -254,6 +254,9 @@ export * from "./images";
 export * from "./video";
 export * from "./replicate";
 
+export { relayProvider } from "./spend";
+export { providerReceipt } from "./providerReceipt";
+export type { ProviderReceipt } from "./providerReceipt";
 export { meterProviderStream } from "./meteredStream";
 export type {
   MeteredStreamOutcome,

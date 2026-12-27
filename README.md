@@ -717,6 +717,12 @@ Only confirmed no-effect failures can retry. On review, stop the worker, reconci
 
 `meterProviderStream(provider, settle)` measures every stream once, however it ends, and calls `settle` before the stream closes. A finished answer is the provider's own bill. An answer the reader stopped never gets one, so its usage comes from the provider's last report and from what was received, with `estimated: true`. Anthropic's report at the start of an answer counts one output token; billing from that charges almost nothing for a long answer. Price the usage with `@absolutejs/billing/model-cost`.
 
+To wrap a provider (log it, rewrite its failures), use `relayProvider(provider, stream)`. Its request is still approved once. Spreading a provider and replacing `stream` has it approved twice.
+
+A proxied failure reaches the reader as a fixed sentence. Pass `publicMessage(error)` to `createProviderProxyResponse` to say something more useful in your own words; `remoteProvider` then raises it as the error's message. Never return the provider's own text.
+
+In `lookup`, `providerReceipt(permit)` is what the provider itself reported for that request: `{ outcome: "fulfilled", usage }`, or `{ outcome: "rejected" }` when it refused before producing anything, so a retry can go ahead. It is null when the answer was stopped halfway or the connection was lost. Pair it with Billing's `withoutEvidence: "charge-maximum"`. The receipt arrives over HTTPS with the answer; it is not a separate enquiry to the provider.
+
 For paid images and video that outlive HTTP requests, enqueue through AI Gateway 0.6 with an approved host adapter. A direct generation is scoped to the caller. Record the prediction ID in an awaited onUpdate callback. Retry retrieval of that ID after a download failure. Never resubmit to recover a file. Replicate run deadlines now also set Cancel-After (minimum five seconds). Cancellation errors propagate. Resume checks current provider state. Cancellation alone cannot establish zero spend.
 
 Use inline bytes for host-read image inputs. Provider-side references still go directly to the selected model, so authorize any such references before sending. Only Replicate delivery HTTPS URLs and supported inline data can be downloaded. The client rejects redirects and caps streamed downloads at 8 MiB per image or 32 MiB for one video. Request at most four images. Requested video duration is no longer reported as measured output. Built-in composite image operations no longer retry transient failures as a unit.
