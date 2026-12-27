@@ -254,6 +254,11 @@ export * from "./images";
 export * from "./video";
 export * from "./replicate";
 
+export { meterProviderStream } from "./meteredStream";
+export type {
+  MeteredStreamOutcome,
+  MeterStreamOptions,
+} from "./meteredStream";
 export { inspectAIReadiness, observeAIStream } from "./diagnostics";
 export {
   AI_TOOL_SCHEMA_SQL,

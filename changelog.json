@@ -5,6 +5,25 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "Accept any Billing 0.28 release, so an app and its AI packages share one copy"
+				},
+				{
+					"kind": "added",
+					"summary": "Measure every provider stream once, however it ends, without billing a stopped answer at its opening count of one token",
+					"symbols": [
+						"meterProviderStream",
+						"MeteredStreamOutcome",
+						"MeterStreamOptions"
+					]
+				}
+			],
+			"date": "2026-12-27",
+			"version": "0.16.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Preserve streamed text and tool choices across compact, multiline and mixed line endings, with a standalone SSE adapter for older provider clients"
 				}

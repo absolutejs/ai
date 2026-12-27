@@ -709,11 +709,13 @@ see and govern a provider imported from `@absolutejs/ai/anthropic`.
 
 ## Migrating to 0.13
 
-Every server request requires [Billing 0.27 spend admission](https://github.com/absolutejs/billing/blob/main/docs/spend.md). Install the same Billing version in the host. Wrap the entire operation, including context preparation, fallback, tools, stream iteration and media completion in one `withSpendRun`. Register chargeable tool callbacks with `paidTool`. Prefer the context router for built-in providers. The low-level fallback callback is itself a chargeable boundary. Bind the exact payload at the gateway, including inputs captured by custom callbacks. Reject routes that cannot enforce a single-use maximum or independently prove actual cost.
+Every server request requires [Billing 0.28 spend admission](https://github.com/absolutejs/billing/blob/main/docs/spend.md). Install the same Billing version in the host. Wrap the entire operation, including context preparation, fallback, tools, stream iteration and media completion in one `withSpendRun`. Register chargeable tool callbacks with `paidTool`. Prefer the context router for built-in providers. The low-level fallback callback is itself a chargeable boundary. Bind the exact payload at the gateway, including inputs captured by custom callbacks. Reject routes that cannot enforce a single-use maximum or independently prove actual cost.
 
 Only confirmed no-effect failures can retry. On review, stop the worker, reconcile every outstanding permit and issue a new authorization for further work. Token estimates and generated content cannot settle spend. For offline fixtures explicitly use `withZeroCostSpend` with a synthetic allowlist. Never ship the test preload in an application.
 
 ## Migrating to 0.14
+
+`meterProviderStream(provider, settle)` measures every stream once, however it ends, and calls `settle` before the stream closes. A finished answer is the provider's own bill. An answer the reader stopped never gets one, so its usage comes from the provider's last report and from what was received, with `estimated: true`. Anthropic's report at the start of an answer counts one output token; billing from that charges almost nothing for a long answer. Price the usage with `@absolutejs/billing/model-cost`.
 
 For paid images and video that outlive HTTP requests, enqueue through AI Gateway 0.6 with an approved host adapter. A direct generation is scoped to the caller. Record the prediction ID in an awaited onUpdate callback. Retry retrieval of that ID after a download failure. Never resubmit to recover a file. Replicate run deadlines now also set Cancel-After (minimum five seconds). Cancellation errors propagate. Resume checks current provider state. Cancellation alone cannot establish zero spend.
 
