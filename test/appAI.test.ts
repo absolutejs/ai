@@ -1,22 +1,48 @@
-import { afterAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { SQL } from "bun";
 import { AppAILimitError, createAppAI } from "../src/ai/app";
 import { ProviderError } from "../src/ai/errors/providerError";
 import type { AIProviderConfig } from "../types/ai";
 
-const url = process.env.AI_TEST_POSTGRES;
-const live = test.if(Boolean(url));
+const adminUrl = process.env.AI_TEST_POSTGRES;
+const live = test.if(Boolean(adminUrl));
+const admin = adminUrl ? new SQL(adminUrl, { max: 1 }) : null;
+/* A published app's user in a shared database: one schema of its own, and no
+ * right to create another. */
+const tenant = `tenant_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
+const tenantUrl = () => {
+  if (!adminUrl) return undefined;
+  const parsed = new URL(adminUrl);
+  parsed.username = tenant;
+  parsed.password = "test";
+
+  return parsed.href;
+};
+const url = tenantUrl();
 const sql = url ? new SQL(url) : null;
 
-beforeEach(async () => {
-  await sql
+beforeAll(async () => {
+  await admin
     ?.unsafe(
-      "DROP SCHEMA IF EXISTS absolute_ai_spend CASCADE; DROP SCHEMA IF EXISTS absolute_ai_spend_runs CASCADE; DROP TABLE IF EXISTS absolute_ai_app_use",
+      `CREATE ROLE ${tenant} LOGIN PASSWORD 'test'; ALTER ROLE ${tenant} SET search_path TO ${tenant};`,
+    )
+    .simple();
+});
+beforeEach(async () => {
+  await admin
+    ?.unsafe(
+      `DROP SCHEMA IF EXISTS ${tenant} CASCADE; CREATE SCHEMA ${tenant} AUTHORIZATION ${tenant};`,
     )
     .simple();
 });
 afterAll(async () => {
   await sql?.close();
+  await admin
+    ?.unsafe(
+      `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = '${tenant}'; DROP SCHEMA IF EXISTS ${tenant} CASCADE; DROP ROLE ${tenant};`,
+    )
+    .simple();
+  await admin?.close();
 });
 
 const model = {
@@ -49,7 +75,7 @@ const app = (
   createAppAI({ connectionString: url ?? "none", model, provider, ...options });
 const spent = async () => {
   const [row] = await sql!`
-    SELECT coalesce(sum(coalesce(actual, maximum)), 0)::int AS micros FROM absolute_ai_spend.requests WHERE status <> 'rejected'`;
+    SELECT coalesce(sum(coalesce(actual, maximum)), 0)::int AS micros FROM absolute_ai_spend_requests WHERE status <> 'rejected'`;
 
   return Number(row.micros);
 };

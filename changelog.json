@@ -5,6 +5,26 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "The app AI tables live in the connection's own schema instead of absolute_ai_spend and absolute_ai_spend_runs",
+					"symbols": [
+						"APP_AI_SCHEMA_SQL"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "Works in a database where the app may not create schemas, such as a shared one: its tables are now named absolute_ai_spend_… beside the app's own. Today's count starts again once",
+					"symbols": [
+						"createAppAI"
+					]
+				}
+			],
+			"date": "2026-12-27",
+			"version": "0.16.8"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Installing ai no longer brings in domutils 3 and htmlparser2 10, which have high advisories (Search 0.9)",
 					"symbols": [
