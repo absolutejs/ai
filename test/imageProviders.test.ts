@@ -641,6 +641,28 @@ describe("remote image provider and parseImageRequest", () => {
     expect((failure as ProviderError).billingUnavailable).toBe(true);
   });
 
+  test("a refusal the host marked public arrives in its words", async () => {
+    const refusal = {
+      message: "The image model would not make this image.",
+      public: true,
+      type: "refused",
+    };
+    const { impl } = fakeFetch(() => json(refusal, 402));
+    const failure = await remoteImageProvider({
+      fetch: impl,
+      url: "https://control/x",
+    })
+      .generate({ model: "m", prompt: "x" })
+      .catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({
+      billingUnavailable: true,
+      message: refusal.message,
+      status: 402,
+      type: "refused",
+    });
+  });
+
   test("an untrusted request is bounded and URLs are refused unless allowed", () => {
     const ok = parseImageRequest({
       aspectRatio: "16:9",

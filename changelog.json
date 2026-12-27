@@ -6,6 +6,19 @@
 			"changes": [
 				{
 					"kind": "fixed",
+					"summary": "Show a refusal the host marked as public for images too",
+					"symbols": [
+						"remoteImageProvider"
+					]
+				}
+			],
+			"date": "2026-12-27",
+			"version": "0.16.4"
+		},
+		{
+			"changes": [
+				{
+					"kind": "fixed",
 					"summary": "End an OpenAI answer normally when it reaches its output limit, instead of failing it",
 					"symbols": [
 						"openaiResponses"

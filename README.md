@@ -721,7 +721,7 @@ To wrap a provider (log it, rewrite its failures), use `relayProvider(provider, 
 
 A proxied failure reaches the reader as a fixed sentence. Pass `publicMessage(error)` to `createProviderProxyResponse` to say something more useful in your own words; `remoteProvider` then raises it as the error's message. Never return the provider's own text.
 
-A host can also refuse before an answer starts, because credit ran out for example. Answer with the failing status and `{ "public": true, "message": "…", "type": "credits_exhausted" }`. `remoteProvider` raises that message, `type` and `status`. Without `public: true` only the status is kept.
+A host can also refuse before an answer starts, because credit ran out for example. Answer with the failing status and `{ "public": true, "message": "…", "type": "credits_exhausted" }`. `remoteProvider` and `remoteImageProvider` raise that message, `type` and `status`. Without `public: true` only the status is kept.
 
 In `lookup`, `providerReceipt(permit)` is what the provider itself reported for that request: `{ outcome: "fulfilled", usage }`, or `{ outcome: "rejected" }` when it refused before producing anything, so a retry can go ahead. It is null when the answer was stopped halfway or the connection was lost. Pair it with Billing's `withoutEvidence: "charge-maximum"`. The receipt arrives over HTTPS with the answer; it is not a separate enquiry to the provider.
 
