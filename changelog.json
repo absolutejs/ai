@@ -5,6 +5,19 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "Installing ai no longer brings in domutils 3 and htmlparser2 10, which have high advisories (Search 0.9)",
+					"symbols": [
+						"researchWithEvidence"
+					]
+				}
+			],
+			"date": "2026-12-27",
+			"version": "0.16.7"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Give an app's visitors AI within a daily limit in dollars and a number of messages for each person",
 					"symbols": [
