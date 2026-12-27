@@ -170,4 +170,41 @@ describe("provider proxy", () => {
       });
     }
   });
+
+  test("a refusal before the answer keeps only what the host marked public", async () => {
+    const refusedWith = async (body: unknown) => {
+      const remote = remoteProvider({
+        fetch: async () => Response.json(body, { status: 402 }),
+        url: "https://control.test/provider",
+      });
+      try {
+        for await (const _chunk of remote.stream(params)) {
+          // no-op
+        }
+      } catch (error) {
+        return error;
+      }
+    };
+    const marked = {
+      message: "You are out of credit.",
+      public: true,
+      type: "credits_exhausted",
+    };
+    expect(await refusedWith(marked)).toMatchObject({
+      message: "You are out of credit.",
+      status: 402,
+      type: "credits_exhausted",
+    });
+    for (const body of [
+      { ...marked, public: undefined },
+      { ...marked, public: "true" },
+      { error: "sk-private" },
+      null,
+    ])
+      expect(await refusedWith(body)).toMatchObject({
+        message: "Provider request failed (402)",
+        status: 402,
+        type: null,
+      });
+  });
 });

@@ -99,6 +99,31 @@ test("OpenAI exposes provider final usage even if the following stream event fai
   });
 });
 
+test("Responses ends normally at the output limit it was given", async () => {
+  const provider = openaiResponses({
+    apiKey: "fixture",
+    providerName: "limit-responses",
+    fetch: transport(
+      event("response.output_text.delta", { delta: "half an ans" }) +
+        event("response.incomplete", {
+          response: {
+            id: "resp-fixture",
+            incomplete_details: { reason: "max_output_tokens" },
+            usage: { input_tokens: 100, output_tokens: 15 },
+          },
+        }),
+    ),
+  });
+  const chunks: AIChunk[] = [];
+  for await (const chunk of provider.stream(params)) chunks.push(chunk);
+  expect(chunks[0]).toMatchObject({ content: "half an ans", type: "text" });
+  expect(chunks.at(-1)).toMatchObject({
+    stopReason: "max_tokens",
+    type: "done",
+    usage: { inputTokens: 100, outputTokens: 15 },
+  });
+});
+
 test("Responses preserves usage from an incomplete response without claiming finality", async () => {
   const provider = openaiResponses({
     apiKey: "fixture",

@@ -228,16 +228,40 @@ export const createProviderProxyResponse = async (
   );
 };
 
+/** What the host marked as its own words for the reader, in a refusal sent
+ * before any answer began. Anything unmarked stays private. */
+const publicRefusal = (body: string) => {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (!parsed || typeof parsed !== "object") return null;
+    const { message, type, ...rest } = parsed as Record<string, unknown>;
+    if (rest.public !== true || typeof message !== "string" || !message)
+      return null;
+    return {
+      message: message.slice(0, PUBLIC_MESSAGE_LENGTH),
+      type: typeof type === "string" ? type : null,
+    };
+  } catch {
+    return null;
+  }
+};
+
 const parseRemoteStream = async function* (
   response: Response,
   signal?: AbortSignal,
 ): AsyncGenerator<AIChunk> {
   if (!response.ok) {
-    throw ProviderError.fromResponse(
-      "remote",
-      response.status,
-      await providerText(response),
-    );
+    const body = await providerText(response);
+    const refused = ProviderError.fromResponse("remote", response.status, body);
+    const said = publicRefusal(body);
+    if (!said) throw refused;
+    throw new ProviderError({
+      message: said.message,
+      provider: "remote",
+      retryable: refused.retryable,
+      status: response.status,
+      type: said.type,
+    });
   }
   if (!response.body)
     throw new ProviderError({

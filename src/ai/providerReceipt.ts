@@ -22,7 +22,8 @@ export type ProviderReceipt =
 const RECEIPTS = Symbol.for("@absolutejs/ai/provider-receipts/1");
 const receipts = (): WeakMap<SpendPermit, ProviderReceipt> => {
   const existing = Reflect.get(globalThis, RECEIPTS);
-  if (existing instanceof WeakMap) return existing;
+  if (existing instanceof WeakMap)
+    return existing as WeakMap<SpendPermit, ProviderReceipt>;
   const created = new WeakMap<SpendPermit, ProviderReceipt>();
   Object.defineProperty(globalThis, RECEIPTS, { value: created });
 
