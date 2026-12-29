@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/ai",
-  "version": "0.16.8",
+  "version": "0.16.9",
   "homepage": "https://github.com/absolutejs/ai",
   "bugs": {
     "url": "https://github.com/absolutejs/ai/issues"
@@ -21,7 +21,8 @@
     "dist",
     "manifest.json",
     "manifest.mjs",
-    "manifest.d.mts"
+    "manifest.d.mts",
+    "diagnostics.mjs"
   ],
   "exports": {
     ".": {
@@ -121,7 +122,8 @@
       "import": "./manifest.mjs",
       "default": "./manifest.mjs"
     },
-    "./manifest.json": "./manifest.json"
+    "./manifest.json": "./manifest.json",
+    "./diagnostics": "./diagnostics.mjs"
   },
   "dependencies": {
     "@absolutejs/billing": "^0.28.3",
@@ -913,6 +915,8 @@
           ]
         }
       ]
-    }
+    },
+    "doctorContract": 1,
+    "doctorHostChecks": true
   }
 }
