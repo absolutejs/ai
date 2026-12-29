@@ -140,11 +140,13 @@ describe("codeExecutionTool", () => {
 
   test("per-call telemetry (cpuMs, heapBytes) is non-zero on real work", async () => {
     const tool = makeTool();
+    // Short loops can finish between thread CPU accounting ticks on Bun 1.5.
     const run = await call(
       tool,
-      "let n = 0; for (let i = 0; i < 1_000_000; i++) n += i; n",
+      "let n = 0; for (let i = 0; i < 25_000_000; i++) n += i; n",
     );
     expect(run.ok).toBe(true);
+    expect(run.result).toBe((25_000_000 * 24_999_999) / 2);
     expect(run.cpuMs).toBeGreaterThan(0);
     expect(run.heapBytes).toBeGreaterThan(0);
   });
