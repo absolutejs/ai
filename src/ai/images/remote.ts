@@ -3,6 +3,7 @@ import { spendCall } from "@absolutejs/billing/spend";
 import { recordImageProvider } from "../mediaHealth";
 import { ProviderError } from "../errors/providerError";
 import { remoteRefusal } from "../errors/remoteRefusal";
+import { recordReceipt, recordRefusal } from "../providerReceipt";
 import { isRecord } from "./shared";
 import type {
   AIImageInput,
@@ -65,7 +66,11 @@ export const remoteImageProvider = (
           });
         }
         const text = (await mediaBody(response)).toString();
-        if (!response.ok) throw remoteRefusal(name, response.status, text);
+        if (!response.ok) {
+          const refused = remoteRefusal(name, response.status, text);
+          recordRefusal(refused);
+          throw refused;
+        }
         const body: unknown = JSON.parse(text);
         if (!isRecord(body) || !Array.isArray(body.images))
           throw new ProviderError({
@@ -74,7 +79,15 @@ export const remoteImageProvider = (
             retryable: false,
           });
 
-        return body as AIImageResult;
+        const result = body as AIImageResult;
+        if (isRecord(result.usage))
+          recordReceipt({
+            kind: "image",
+            outcome: "fulfilled",
+            usage: result.usage,
+          });
+
+        return result;
       }),
     name,
   };

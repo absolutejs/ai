@@ -64,7 +64,27 @@ gives the whole text at once, and `run` counts any other call from this package
 that you make with the provider it hands you. An answer stopped halfway counts
 as the most it could have cost.
 
-It is for one app. A host that sells AI to several customers needs a
+`createAppImages` does the same for pictures, with a daily limit and a count of
+its own:
+
+```ts
+const images = createAppImages({
+  connectionString: process.env.DATABASE_URL!,
+  dailyDollars: 5,
+  dollarsPerPicture: 0.05,
+  model: "gpt-image-2.6-flare",
+  perPersonPerDay: 10,
+  provider: openaiImages({ apiKey: process.env.OPENAI_API_KEY! }),
+});
+
+const { images: made } = await images.generate({ person: user.id, prompt });
+```
+
+Each picture is counted at `dollarsPerPicture`, the most one can cost. Only the
+prompt, the pictures sent with it, and its shape, quality and format are passed
+on, so a browser cannot choose the model or ask for several.
+
+Both are for one app. A host that sells AI to several customers needs a
 `withSpendRun` of its own.
 
 ## Validated UI cards

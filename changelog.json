@@ -5,6 +5,20 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "A picture that a remote provider refused is no longer counted as spent, and remoteImageProvider reports the usage it was sent."
+				},
+				{
+					"kind": "added",
+					"summary": "createAppImages in @absolutejs/ai/app: pictures made by AI for an app's visitors, within a daily limit in dollars and a number of pictures a day for each person."
+				}
+			],
+			"date": "2027-01-02",
+			"version": "0.16.10"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Ship offline ai diagnostics through the ./diagnostics export for Doctor 0.147.0 and later."
 				}
