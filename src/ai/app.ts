@@ -20,6 +20,7 @@ import type {
   AIProviderMessage,
   AIToolMap,
 } from "../../types/ai";
+import type { AIImageProvider, AIImageRequest, AIImageResult } from "./images";
 import { providerReceipt } from "./providerReceipt";
 import { relayProvider } from "./spend";
 import { streamAIWithTools } from "./streamAIWithTools";
@@ -61,10 +62,16 @@ export type AppAILimit =
   /** This person reached their messages for today. */
   | "person";
 
-const LIMIT_WORDS: Readonly<Record<AppAILimit, string>> = {
+type LimitWords = Readonly<Record<AppAILimit, string>>;
+const LIMIT_WORDS: LimitWords = {
   app: "The assistant is resting for today. Please try again tomorrow.",
   length: "This conversation is too long. Please start a new one.",
   person: "You've reached today's messages. Please try again tomorrow.",
+};
+const PICTURE_WORDS: LimitWords = {
+  app: "No more pictures can be made today. Please try again tomorrow.",
+  length: "That description is too long. Please shorten it.",
+  person: "You've made today's pictures. Please try again tomorrow.",
 };
 
 /** A limit of the app's own was reached. Its message can be shown as it is. */
@@ -77,6 +84,17 @@ export class AppAILimitError extends Error {
     this.name = "AppAILimitError";
   }
 }
+
+const limitReached = (
+  limit: AppAILimit,
+  words: LimitWords,
+  options?: ErrorOptions,
+) => {
+  const error = new AppAILimitError(limit, options);
+  error.message = words[limit];
+
+  return error;
+};
 
 export type AppAIModel = {
   id: string;
@@ -112,6 +130,26 @@ export type AppAI = {
     }) => Promise<Result>,
     signal?: AbortSignal,
   ): Promise<Result>;
+};
+
+export type AppPicture = Pick<
+  AIImageRequest,
+  | "aspectRatio"
+  | "background"
+  | "images"
+  | "outputFormat"
+  | "prompt"
+  | "quality"
+  | "size"
+> & {
+  /** Who is asking: the signed-in user's id. Never something the browser sent. */
+  person: string;
+  signal?: AbortSignal;
+};
+
+export type AppImages = {
+  /** One picture, drawn from a prompt or from the pictures sent with it. */
+  generate(picture: AppPicture): Promise<AIImageResult>;
 };
 
 const digest = (value: string) =>
@@ -200,6 +238,145 @@ const blockedBy = (error: unknown) => {
   return false;
 };
 
+/* Both daily limits and the record of every request, for one kind of AI use.
+ * Each kind has a budget of its own and counts people on its own. */
+const appLimits = ({
+  connectionString,
+  dailyMicros,
+  maxRequests,
+  mostItCosts,
+  perPerson,
+  scope,
+  settle,
+  words,
+}: {
+  connectionString: string;
+  dailyMicros: number;
+  maxRequests: number;
+  mostItCosts: (action: SpendAction, request: string) => number;
+  perPerson: number;
+  scope: "app" | "app-pictures";
+  settle: (permit: SpendPermit) => SpendEvidence | null;
+  words: LimitWords;
+}) => {
+  const counted = scope === "app" ? "" : `${scope}:`;
+  const sql = new SQL(connectionString, {
+    idleTimeout: 20,
+    max: 3,
+    // Transaction poolers hand each transaction another connection.
+    prepare: false,
+  });
+  const client = bunClient(sql);
+
+  let ready: Promise<void> | undefined;
+  const prepare = () => {
+    ready ??= (async () => {
+      await sql.begin(async (tx) => {
+        await tx`SELECT pg_advisory_xact_lock(hashtext(${SCHEMA_LOCK}))`;
+        await tx.unsafe(APP_AI_SCHEMA_SQL).simple();
+        await tx`DELETE FROM absolute_ai_app_use WHERE day < ${dayOf(Date.now() - KEPT_DAYS * DAY_MS)}`;
+      });
+      // Answers a stopped server left open. None lasts as long as this waits.
+      await settleAbandonedSpendRuns(
+        client,
+        { actor: "app-ai", olderThanMs: ABANDONED_MS },
+        SPEND_TABLES,
+      );
+    })().catch((error: unknown) => {
+      ready = undefined;
+      throw error;
+    });
+
+    return ready;
+  };
+
+  let openedPeriod = "";
+  /* The limit is part of the name, so changing it starts a new budget. */
+  const openToday = async () => {
+    const period = `${dayOf(Date.now())}:${dailyMicros}`;
+    if (openedPeriod === period) return period;
+    await createProviderBudget(client, SPEND_TABLES).configure({
+      maxMicros: dailyMicros,
+      maxRequests: 1_000_000,
+      period,
+      scope,
+    });
+    openedPeriod = period;
+
+    return period;
+  };
+
+  const countPerson = async (person: string) => {
+    const [row] = await sql`
+      INSERT INTO absolute_ai_app_use AS seen (day, person, used)
+      VALUES (${dayOf(Date.now())}, ${digest(counted + person)}, 1)
+      ON CONFLICT (day, person) DO UPDATE SET used = seen.used + 1
+      WHERE seen.used < ${perPerson}
+      RETURNING used`;
+    if (!row) throw limitReached("person", words);
+  };
+
+  return async <Result>(
+    person: string,
+    work: (signal: AbortSignal) => Promise<Result>,
+    signal?: AbortSignal,
+  ): Promise<Result> => {
+    if (!person?.trim())
+      throw new Error("Say who is asking: the signed-in user's id");
+    await prepare();
+    const period = await openToday();
+    await countPerson(person);
+    const runId = crypto.randomUUID();
+    const limits = [
+      AbortSignal.timeout(ANSWER_MS),
+      ...(signal ? [signal] : []),
+    ];
+    let tooLong: AppAILimitError | null = null;
+    let refused = false;
+    try {
+      return await withSpendRun(
+        {
+          approve: async (action) => {
+            const request = JSON.stringify(action.input) ?? "";
+            try {
+              return {
+                enforced: true,
+                maximumMicros: mostItCosts(action, request),
+                requestDigest: digest(request),
+              };
+            } catch (error) {
+              if (error instanceof AppAILimitError) tooLong = error;
+              throw error;
+            }
+          },
+          authorizationId: runId,
+          client,
+          lookup: async (permit) => settle(permit),
+          maxMicros: dailyMicros,
+          maxRequests,
+          period,
+          runId,
+          schema: SPEND_TABLES,
+          scope,
+          withoutEvidence: "charge-maximum",
+        },
+        async () => {
+          try {
+            return await work(AbortSignal.any(limits));
+          } catch (error) {
+            refused = blockedBy(error);
+            throw error;
+          }
+        },
+      );
+    } catch (error) {
+      if (tooLong) throw tooLong;
+      if (refused) throw limitReached("app", words, { cause: error });
+      throw error;
+    }
+  };
+};
+
 /**
  * AI for an app's own visitors, with the limits that keep a stranger or a bug
  * from spending the owner's money: a daily limit in dollars for the whole app,
@@ -248,62 +425,6 @@ export const createAppAI = (options: {
       "perPersonPerDay",
     ),
   );
-  const sql = new SQL(options.connectionString, {
-    idleTimeout: 20,
-    max: 3,
-    // Transaction poolers hand each transaction another connection.
-    prepare: false,
-  });
-  const client = bunClient(sql);
-
-  let ready: Promise<void> | undefined;
-  const prepare = () => {
-    ready ??= (async () => {
-      await sql.begin(async (tx) => {
-        await tx`SELECT pg_advisory_xact_lock(hashtext(${SCHEMA_LOCK}))`;
-        await tx.unsafe(APP_AI_SCHEMA_SQL).simple();
-        await tx`DELETE FROM absolute_ai_app_use WHERE day < ${dayOf(Date.now() - KEPT_DAYS * DAY_MS)}`;
-      });
-      // Answers a stopped server left open. None lasts as long as this waits.
-      await settleAbandonedSpendRuns(
-        client,
-        { actor: "app-ai", olderThanMs: ABANDONED_MS },
-        SPEND_TABLES,
-      );
-    })().catch((error: unknown) => {
-      ready = undefined;
-      throw error;
-    });
-
-    return ready;
-  };
-
-  let openedPeriod = "";
-  /* The limit is part of the name, so changing it starts a new budget. */
-  const openToday = async () => {
-    const period = `${dayOf(Date.now())}:${dailyMicros}`;
-    if (openedPeriod === period) return period;
-    await createProviderBudget(client, SPEND_TABLES).configure({
-      maxMicros: dailyMicros,
-      maxRequests: 1_000_000,
-      period,
-      scope: "app",
-    });
-    openedPeriod = period;
-
-    return period;
-  };
-
-  const countPerson = async (person: string) => {
-    const [counted] = await sql`
-      INSERT INTO absolute_ai_app_use AS seen (day, person, used)
-      VALUES (${dayOf(Date.now())}, ${digest(person)}, 1)
-      ON CONFLICT (day, person) DO UPDATE SET used = seen.used + 1
-      WHERE seen.used < ${perPerson}
-      RETURNING used`;
-    if (!counted) throw new AppAILimitError("person");
-  };
-
   /* The one model, held to the longest answer: what a request can cost is
    * known before it is sent. */
   const bounded = relayProvider(options.provider, (params) => {
@@ -332,66 +453,23 @@ export const createAppAI = (options: {
     return maximum;
   };
 
-  const run: AppAI["run"] = async (person, work, signal) => {
-    if (!person?.trim())
-      throw new Error("Say who is asking: the signed-in user's id");
-    await prepare();
-    const period = await openToday();
-    await countPerson(person);
-    const runId = crypto.randomUUID();
-    const limits = [
-      AbortSignal.timeout(ANSWER_MS),
-      ...(signal ? [signal] : []),
-    ];
-    let tooLong: AppAILimitError | null = null;
-    let refused = false;
-    try {
-      return await withSpendRun(
-        {
-          approve: async (action) => {
-            const request = JSON.stringify(action.input) ?? "";
-            try {
-              return {
-                enforced: true,
-                maximumMicros: mostItCosts(action, request),
-                requestDigest: digest(request),
-              };
-            } catch (error) {
-              if (error instanceof AppAILimitError) tooLong = error;
-              throw error;
-            }
-          },
-          authorizationId: runId,
-          client,
-          lookup: async (permit) => settled(permit, rates),
-          maxMicros: dailyMicros,
-          maxRequests: maxTurns + 1,
-          period,
-          runId,
-          schema: SPEND_TABLES,
-          scope: "app",
-          withoutEvidence: "charge-maximum",
-        },
-        async () => {
-          try {
-            return await work({
-              maxTokens,
-              model: model.id,
-              provider: bounded,
-              signal: AbortSignal.any(limits),
-            });
-          } catch (error) {
-            refused = blockedBy(error);
-            throw error;
-          }
-        },
-      );
-    } catch (error) {
-      if (tooLong) throw tooLong;
-      if (refused) throw new AppAILimitError("app", { cause: error });
-      throw error;
-    }
-  };
+  const limited = appLimits({
+    connectionString: options.connectionString,
+    dailyMicros,
+    maxRequests: maxTurns + 1,
+    mostItCosts,
+    perPerson,
+    scope: "app",
+    settle: (permit) => settled(permit, rates),
+    words: LIMIT_WORDS,
+  });
+  const run: AppAI["run"] = (person, work, signal) =>
+    limited(
+      person,
+      (limit) =>
+        work({ maxTokens, model: model.id, provider: bounded, signal: limit }),
+      signal,
+    );
 
   const stream: AppAI["stream"] = async function* (question) {
     const stopped = new AbortController();
@@ -440,5 +518,103 @@ export const createAppAI = (options: {
     },
     run,
     stream,
+  };
+};
+
+const PICTURE_DEFAULTS = { maxPromptLength: 2_000, perPersonPerDay: 10 };
+/* A provider that retries asks again under the same picture. */
+const PICTURE_TRIES = 3;
+
+/**
+ * Pictures made by AI for an app's own visitors, within the same two limits as
+ * `createAppAI`: dollars a day for the app, and pictures a day for each person.
+ * They are counted apart from its messages. A picture is counted at the most it
+ * can cost; one the provider refused costs nothing.
+ */
+export const createAppImages = (options: {
+  /** The app's PostgreSQL. */
+  connectionString: string;
+  /** The most the app spends on pictures in a day (UTC). 5 by default. */
+  dailyDollars?: number;
+  /** The most one picture can cost, in dollars, at the quality you allow. The
+   *  daily limit is counted at it, so look it up rather than guess. */
+  dollarsPerPicture: number;
+  /** The longest description, in characters. 2,000 by default. */
+  maxPromptLength?: number;
+  model: string;
+  /** Pictures each person may make in a day (UTC). 10 by default. */
+  perPersonPerDay?: number;
+  provider: AIImageProvider;
+}): AppImages => {
+  if (!options.connectionString?.trim())
+    throw new Error(
+      "The app's pictures need its PostgreSQL to count what they cost. Set DATABASE_URL.",
+    );
+  const pictureMicros = Math.ceil(
+    positive(options.dollarsPerPicture, "dollarsPerPicture") * MICROS,
+  );
+  const dailyMicros = Math.ceil(
+    positive(options.dailyDollars ?? DEFAULTS.dailyDollars, "dailyDollars") *
+      MICROS,
+  );
+  if (pictureMicros > dailyMicros)
+    throw new Error("dailyDollars must cover at least one picture");
+  const maxPromptLength = positive(
+    options.maxPromptLength ?? PICTURE_DEFAULTS.maxPromptLength,
+    "maxPromptLength",
+  );
+  const limited = appLimits({
+    connectionString: options.connectionString,
+    dailyMicros,
+    maxRequests: PICTURE_TRIES,
+    mostItCosts: (action) => {
+      if (action.kind !== "image") throw new Error("This only makes pictures");
+
+      return pictureMicros;
+    },
+    perPerson: Math.floor(
+      positive(
+        options.perPersonPerDay ?? PICTURE_DEFAULTS.perPersonPerDay,
+        "perPersonPerDay",
+      ),
+    ),
+    scope: "app-pictures",
+    settle: (permit) =>
+      providerReceipt(permit)?.outcome === "rejected"
+        ? {
+            ...permit,
+            actualMicros: 0,
+            evidence: "provider-refused",
+            outcome: "rejected",
+          }
+        : null,
+    words: PICTURE_WORDS,
+  });
+
+  return {
+    generate: async ({ person, signal, ...picture }) => {
+      if (picture.prompt.length > maxPromptLength)
+        throw limitReached("length", PICTURE_WORDS);
+
+      return limited(
+        person,
+        (limit) =>
+          options.provider.generate({
+            // Named one by one: a request passed on from a browser must not
+            // choose the model, the count or the provider's own options.
+            aspectRatio: picture.aspectRatio,
+            background: picture.background,
+            count: 1,
+            images: picture.images,
+            model: options.model,
+            outputFormat: picture.outputFormat,
+            prompt: picture.prompt,
+            quality: picture.quality,
+            signal: limit,
+            size: picture.size,
+          }),
+        signal,
+      );
+    },
   };
 };

@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { SQL } from "bun";
-import { AppAILimitError, createAppAI } from "../src/ai/app";
+import { AppAILimitError, createAppAI, createAppImages } from "../src/ai/app";
 import { ProviderError } from "../src/ai/errors/providerError";
+import { remoteImageProvider } from "../src/ai/images";
 import type { AIProviderConfig } from "../types/ai";
 
 const adminUrl = process.env.AI_TEST_POSTGRES;
@@ -238,4 +239,118 @@ test("it says what is missing", () => {
   expect(() =>
     app(provider, { dailyDollars: 0, connectionString: "x" }),
   ).toThrow("dailyDollars");
+});
+
+/** The real provider for a server that draws, answered here. */
+const drawing = (answer?: () => Response) => {
+  const sent: Record<string, unknown>[] = [];
+  const draw: typeof fetch = Object.assign(
+    async (_url: RequestInfo | URL, init?: RequestInit) => {
+      sent.push(JSON.parse(String(init?.body)));
+
+      return (
+        answer?.() ??
+        Response.json({
+          images: [{ data: "aGk=", mediaType: "image/png" }],
+          model: "drawn",
+          usage: {
+            cachedInputTokens: 0,
+            imageInputTokens: 0,
+            outputImages: 1,
+            outputTokens: 100,
+            textInputTokens: 10,
+          },
+        })
+      );
+    },
+    { preconnect: fetch.preconnect },
+  );
+
+  return {
+    provider: remoteImageProvider({ fetch: draw, url: "https://draw.test" }),
+    sent,
+  };
+};
+const pictures = (
+  provider: Parameters<typeof createAppImages>[0]["provider"],
+  options: Partial<Parameters<typeof createAppImages>[0]> = {},
+) =>
+  createAppImages({
+    connectionString: url ?? "none",
+    dollarsPerPicture: 0.05,
+    model: "drawn",
+    provider,
+    ...options,
+  });
+
+live("a picture is counted at its price, apart from messages", async () => {
+  const { provider, sent } = drawing();
+  const images = pictures(provider, { perPersonPerDay: 1 });
+  const made = await images.generate({ person: "ada", prompt: "A fox" });
+  expect(made.images[0]?.data).toBe("aGk=");
+  expect(await spent()).toBe(50_000);
+  const error = await images
+    .generate({ person: "ada", prompt: "A fox" })
+    .catch((thrown: unknown) => thrown);
+  expect(limitOf(error)).toBe("person");
+  expect(String(error)).toContain("today's pictures");
+  expect(sent).toHaveLength(1);
+  const ai = app(answering().provider, { perPersonPerDay: 1 });
+  expect(await ai.answer(question())).toBe("Hello there");
+});
+
+live("pictures stop at the daily limit, however many ask at once", async () => {
+  const { provider, sent } = drawing();
+  const images = pictures(provider, { dailyDollars: 0.15 });
+  const all = await Promise.all(
+    Array.from({ length: 8 }, (_, index) =>
+      images
+        .generate({ person: `person-${index}`, prompt: "A fox" })
+        .then(() => "made", limitOf),
+    ),
+  );
+  expect(all.filter((one) => one === "made")).toHaveLength(3);
+  expect(all.filter((one) => one === "app")).toHaveLength(5);
+  expect(sent).toHaveLength(3);
+});
+
+live("a refused picture costs nothing", async () => {
+  const { provider } = drawing(
+    () =>
+      new Response(JSON.stringify({ error: "no credits" }), { status: 402 }),
+  );
+  const failed = await pictures(provider)
+    .generate({ person: "ada", prompt: "A fox" })
+    .catch((error: unknown) => error);
+  expect(failed).toBeInstanceOf(ProviderError);
+  expect(await spent()).toBe(0);
+});
+
+live("a browser's request cannot choose the model or how many", async () => {
+  const { provider, sent } = drawing();
+  const asked = {
+    count: 4,
+    model: "dearest",
+    person: "ada",
+    prompt: "A fox",
+    providerOptions: { n: 9 },
+  };
+  await pictures(provider).generate(asked);
+  expect(sent[0]).toEqual({ count: 1, model: "drawn", prompt: "A fox" });
+  const long = await pictures(provider, { maxPromptLength: 3 })
+    .generate({ person: "ada", prompt: "A fox" })
+    .catch(limitOf);
+  expect(long).toBe("length");
+});
+
+test("a picture that the daily limit cannot cover is a setup mistake", () => {
+  expect(() =>
+    createAppImages({
+      connectionString: "postgres://none",
+      dailyDollars: 0.01,
+      dollarsPerPicture: 0.05,
+      model: "drawn",
+      provider: drawing().provider,
+    }),
+  ).toThrow("at least one picture");
 });
